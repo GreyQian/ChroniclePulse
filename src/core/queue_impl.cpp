@@ -38,6 +38,31 @@ QueueImpl::~QueueImpl() {
     close();
 }
 
+AppenderState::AppenderState(QueueImpl* owner) noexcept
+    : metrics_owner(owner),
+      metrics_stripe(owner ? owner->metrics().acquire_writer_stripe() : 0) {}
+
+AppenderState::~AppenderState() {
+    if (metrics_owner != nullptr) {
+        metrics_owner->metrics().release_writer_stripe(metrics_stripe);
+    }
+}
+
+TailerState::TailerState(QueueImpl* owner) noexcept
+    : BiasedRefBase<TailerState>(0),
+      metrics_owner(owner),
+      metrics_stripe(owner ? owner->metrics().acquire_reader_stripe() : 0) {}
+
+TailerState::~TailerState() {
+    if (cached_pin != nullptr) {
+        cached_pin->release_owner();
+        cached_pin = nullptr;
+    }
+    if (metrics_owner != nullptr) {
+        metrics_owner->metrics().release_reader_stripe(metrics_stripe);
+    }
+}
+
 void QueueImpl::ensure_preheater_started() noexcept {
     if (!preheater_) {
         return;
@@ -436,7 +461,7 @@ Result<TailLocation> QueueImpl::cold_start_recover_segments(bool create_seg0_if_
             break;
         }
         // CorruptedData: never truncate or silently skip!
-        return slot.error;
+        return slot.to_error_status();
     }
 
     cleanup_orphan_files_after_tail(seg_id);
@@ -546,8 +571,8 @@ Status QueueImpl::recover_tail_after_owner_dead_locked() {
             break;
         }
         // Corrupted committed record or illegal slot state: DO NOT mark mutex consistent!
-        control_.mark_corrupted(seg_id, offset, expected_seq, slot.error.code);
-        return slot.error;
+        control_.mark_corrupted(seg_id, offset, expected_seq, slot.error_code);
+        return slot.to_error_status();
     }
 
     control_.store_tail_hints(seg_id, offset, expected_seq, prev_offset);
@@ -801,7 +826,7 @@ Result<TailLocation> QueueImpl::locate_sequence_lockfree(Sequence target_sequenc
                                         target_sequence, 0, next_seg.value()};
                 }
                 if (probe.kind == ReadRecordResult::Kind::Corrupted) {
-                    return probe.error;
+                    return probe.to_error_status();
                 }
                 return TailLocation{seg_id, scan_off, target_sequence, prev_off, seg};
             }
@@ -826,7 +851,7 @@ Result<TailLocation> QueueImpl::locate_sequence_lockfree(Sequence target_sequenc
                                      "target sequence " + std::to_string(target_sequence) +
                                          " exceeds committed tail " + std::to_string(scan_seq));
             }
-            return slot.error;
+            return slot.to_error_status();
         }
     }
 }
@@ -900,7 +925,7 @@ Result<TailLocation> QueueImpl::scan_committed_tail_lockfree() {
         if (slot.kind == ReadRecordResult::Kind::NoData) {
             break;
         }
-        return slot.error;
+        return slot.to_error_status();
     }
 
     return TailLocation{seg_id, offset, expected_seq, prev_offset, seg};
@@ -1011,9 +1036,23 @@ Result<Tailer> Queue::subscribe(const SubscribeOptions& options) {
         return Status::Error(ErrorCode::InvalidArgument, "queue is closed");
     }
 
-    auto state = std::make_shared<detail::TailerState>();
+    struct RawTailerStateGuard {
+        detail::TailerState* ptr = nullptr;
+        ~RawTailerStateGuard() {
+            if (ptr != nullptr) {
+                ptr->release_owner();
+            }
+        }
+        detail::TailerState* release() noexcept {
+            auto* p = ptr;
+            ptr = nullptr;
+            return p;
+        }
+    };
+
+    RawTailerStateGuard guard{new detail::TailerState(impl_.get())};
+    auto* state = guard.ptr;
     state->wait_strategy = WaitStrategy(options.wait_strategy);
-    state->metrics_stripe = impl_->metrics().alloc_reader_stripe();
 
     if (options.name.has_value()) {
         if (impl_->is_read_only()) {
@@ -1080,7 +1119,7 @@ Result<Tailer> Queue::subscribe(const SubscribeOptions& options) {
             state->cached_segment = loc.value().segment;
             state->checkpoint_generation = ckpt_res.value().generation;
             state->last_checkpointed = saved_seq;
-            return Tailer(impl_, std::move(state));
+            return Tailer(impl_, guard.release());
         }
 
         if (ckpt_res.error_code() != ErrorCode::NotFound) {
@@ -1125,7 +1164,7 @@ Result<Tailer> Queue::subscribe(const SubscribeOptions& options) {
         state->cached_segment = loc.value().segment;
         state->checkpoint_generation = 1;
         state->last_checkpointed = init_seq;
-        return Tailer(impl_, std::move(state));
+        return Tailer(impl_, guard.release());
     }
 
     // Anonymous subscription
@@ -1159,7 +1198,7 @@ Result<Tailer> Queue::subscribe(const SubscribeOptions& options) {
         state->cached_segment = loc.value().segment;
     }
 
-    return Tailer(impl_, std::move(state));
+    return Tailer(impl_, guard.release());
 }
 
 void Queue::close() noexcept {

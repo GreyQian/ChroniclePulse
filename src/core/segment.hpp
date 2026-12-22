@@ -24,12 +24,18 @@ struct ReadRecordResult {
     };
 
     Kind kind = Kind::NoData;
+    ErrorCode error_code = ErrorCode::Ok;
     Sequence sequence = kInvalidSequence;
     ByteSpan payload{};
     uint64_t next_offset = 0;
     SealedInfo sealed{};
-    Status error = Status::Ok();
+    const char* error_msg = nullptr;
+
+    [[nodiscard]] Status to_error_status() const {
+        return Status::Error(error_code, error_msg ? std::string(error_msg) : std::string{});
+    }
 };
+static_assert(std::is_trivially_destructible_v<ReadRecordResult>);
 
 class Segment {
 public:

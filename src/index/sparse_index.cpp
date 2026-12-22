@@ -233,7 +233,7 @@ Result<std::shared_ptr<SparseIndex>> SparseIndex::rebuild_from_segment(
         // Corrupted data segment encountered while rebuilding index
         mapping.reset();
         ::unlink(tmp_path.c_str());
-        return slot.error;
+        return slot.to_error_status();
     }
 
     auto sync = mapping.sync_all();

@@ -31,19 +31,111 @@ struct TailLocation {
     std::shared_ptr<Segment> segment;
 };
 
-struct SegmentPin {
+[[nodiscard]] inline uint64_t current_thread_token() noexcept {
+    static std::atomic<uint64_t> g_next_token{1};
+    thread_local const uint64_t t_token =
+        g_next_token.fetch_add(1, std::memory_order_relaxed);
+    return t_token;
+}
+
+// Biased split reference counter (Linux page_frag_cache / percpu_ref technique):
+// Zero atomic `LOCK XADD` instructions on same-thread borrow/release (`Tailer::poll` + `~ReadView`),
+// while preserving 100% thread-safe lifetime across cross-thread ReadView destruction, segment
+// rolling, Tailer destruction, and Queue::close().
+template <typename Derived>
+struct BiasedRefBase {
+    static constexpr uint64_t kRefBias = 1ULL << 32;
+
+    std::atomic<uint64_t> owner_thread_token{0};
+    std::atomic<bool> owner_detached{false};
+    uint64_t local_credit = kRefBias - 1ULL;
+    alignas(kCacheLineSize) std::atomic<uint64_t> shared_refs{kRefBias};
+
+    explicit BiasedRefBase(uint64_t initial_owner_token = 0) noexcept
+        : owner_thread_token(initial_owner_token) {}
+
+    void acquire_borrowed_from_owner() noexcept {
+        const uint64_t tok = current_thread_token();
+        uint64_t owner = owner_thread_token.load(std::memory_order_relaxed);
+        if (owner == 0 && !owner_detached.load(std::memory_order_relaxed)) [[unlikely]] {
+            owner_thread_token.store(tok, std::memory_order_relaxed);
+            owner = tok;
+        }
+        if (tok == owner && !owner_detached.load(std::memory_order_relaxed)) [[likely]] {
+            if (local_credit == 0) [[unlikely]] {
+                shared_refs.fetch_add(kRefBias, std::memory_order_relaxed);
+                local_credit += kRefBias;
+            }
+            --local_credit;
+            return;
+        }
+        shared_refs.fetch_add(1, std::memory_order_relaxed);
+    }
+
+    void release_borrowed() noexcept {
+        const uint64_t tok = current_thread_token();
+        if (tok == owner_thread_token.load(std::memory_order_relaxed) &&
+            !owner_detached.load(std::memory_order_relaxed)) [[likely]] {
+            ++local_credit;
+            return;
+        }
+        if (shared_refs.fetch_sub(1, std::memory_order_acq_rel) == 1ULL) {
+            delete static_cast<Derived*>(this);
+        }
+    }
+
+    // Flush thread-local credit before moving an already-bound owner handle across threads.
+    void flush_bias_before_owner_move() noexcept {
+        const uint64_t owner = owner_thread_token.load(std::memory_order_relaxed);
+        if (owner == 0 || owner_detached.load(std::memory_order_relaxed)) {
+            return;
+        }
+        if (current_thread_token() == owner) {
+            owner_detached.store(true, std::memory_order_relaxed);
+            const uint64_t credit = local_credit;
+            local_credit = 0;
+            if (credit > 0) {
+                shared_refs.fetch_sub(credit, std::memory_order_acq_rel);
+            }
+        }
+    }
+
+    void release_owner() noexcept {
+        uint64_t return_count = 1ULL;
+        if (!owner_detached.load(std::memory_order_relaxed)) {
+            owner_detached.store(true, std::memory_order_release);
+            return_count += local_credit;
+            local_credit = 0;
+        }
+        if (shared_refs.fetch_sub(return_count, std::memory_order_acq_rel) == return_count) {
+            delete static_cast<Derived*>(this);
+        }
+    }
+};
+
+struct SegmentPin : BiasedRefBase<SegmentPin> {
     std::shared_ptr<Segment> segment;
+
+    explicit SegmentPin(std::shared_ptr<Segment> seg, uint64_t owner_tok = current_thread_token()) noexcept
+        : BiasedRefBase<SegmentPin>(owner_tok), segment(std::move(seg)) {}
 };
 
 struct AppenderState {
+    QueueImpl* metrics_owner = nullptr;
+    size_t metrics_stripe = 0;
     bool has_active_reservation = false;
     std::optional<Sequence> last_appended;
     std::shared_ptr<Segment> cached_segment;
     std::shared_ptr<SparseIndex> cached_index;
     SegmentId cached_index_seg_id = kInvalidSegmentId;
+
+    AppenderState() noexcept = default;
+    explicit AppenderState(QueueImpl* owner) noexcept;
+    ~AppenderState();
 };
 
-struct TailerState {
+struct TailerState : BiasedRefBase<TailerState> {
+    QueueImpl* metrics_owner = nullptr;
     bool is_named = false;
     std::string name;
     FlockGuard named_lock;
@@ -54,11 +146,25 @@ struct TailerState {
     uint64_t current_offset = kSegmentHeaderSize;
     Sequence next_sequence = 0;
     std::shared_ptr<Segment> cached_segment;
-    std::shared_ptr<SegmentPin> cached_pin;
+    SegmentPin* cached_pin = nullptr;
     size_t metrics_stripe = 0;
 
-    bool has_active_view = false;
+    std::atomic<bool> has_active_view{false};
     WaitStrategy wait_strategy;
+
+    explicit TailerState(QueueImpl* owner) noexcept;
+    ~TailerState();
+
+    void reset_cached_pin(std::shared_ptr<Segment> new_seg) {
+        if (cached_pin != nullptr) {
+            cached_pin->release_owner();
+            cached_pin = nullptr;
+        }
+        cached_segment = std::move(new_seg);
+        if (cached_segment) {
+            cached_pin = new SegmentPin(cached_segment, current_thread_token());
+        }
+    }
 };
 
 class QueueImpl : public std::enable_shared_from_this<QueueImpl> {

@@ -398,18 +398,20 @@ ReadRecordResult Segment::inspect_slot(uint64_t offset,
                                        bool verify_payload_crc) const noexcept {
     ReadRecordResult res;
     if (offset < kSegmentHeaderSize || (offset % kRecordAlignment) != 0 ||
-        offset + sizeof(RecordHeader) > header_.segment_capacity) {
+        offset + sizeof(RecordHeader) > header_.segment_capacity) [[unlikely]] {
         res.kind = ReadRecordResult::Kind::Corrupted;
-        res.error = Status::Error(ErrorCode::CorruptedData, "slot offset out of segment bounds");
+        res.error_code = ErrorCode::CorruptedData;
+        res.error_msg = "slot offset out of segment bounds";
         return res;
     }
 
     // Acquire load on state_word synchronizes-with writer's release store.
     const uint64_t word = load_state_acquire(offset);
     const uint8_t state_raw = decode_state_raw(word);
-    if (!is_valid_state_raw(state_raw)) {
+    if (!is_valid_state_raw(state_raw)) [[unlikely]] {
         res.kind = ReadRecordResult::Kind::Corrupted;
-        res.error = Status::Error(ErrorCode::CorruptedData, "illegal record state nibble");
+        res.error_code = ErrorCode::CorruptedData;
+        res.error_msg = "illegal record state nibble";
         return res;
     }
 
@@ -420,10 +422,11 @@ ReadRecordResult Segment::inspect_slot(uint64_t offset,
     }
 
     const RecordHeader* hdr = header_at(offset);
-    if (state == RecordState::Sealed) {
+    if (state == RecordState::Sealed) [[unlikely]] {
         if (decode_flags(word) != 0 || decode_payload_length(word) != 0) {
             res.kind = ReadRecordResult::Kind::Corrupted;
-            res.error = Status::Error(ErrorCode::CorruptedData, "corrupted sealed state word");
+            res.error_code = ErrorCode::CorruptedData;
+            res.error_msg = "corrupted sealed state word";
             return res;
         }
         const uint64_t next_seg = hdr->aux;
@@ -432,13 +435,14 @@ ReadRecordResult Segment::inspect_slot(uint64_t offset,
         if (hdr->payload_crc32c != 0 || hdr->header_crc32c != expected_hcrc ||
             next_seg != header_.segment_id + 1) {
             res.kind = ReadRecordResult::Kind::Corrupted;
-            res.error = Status::Error(ErrorCode::CorruptedData, "corrupted sealed header");
+            res.error_code = ErrorCode::CorruptedData;
+            res.error_msg = "corrupted sealed header";
             return res;
         }
         if (expected_seq.has_value() && next_seq != *expected_seq) {
             res.kind = ReadRecordResult::Kind::Corrupted;
-            res.error = Status::Error(ErrorCode::CorruptedData,
-                                      "sealed next_base_sequence mismatch");
+            res.error_code = ErrorCode::CorruptedData;
+            res.error_msg = "sealed next_base_sequence mismatch";
             return res;
         }
         res.kind = ReadRecordResult::Kind::Sealed;
@@ -449,16 +453,17 @@ ReadRecordResult Segment::inspect_slot(uint64_t offset,
 
     // Committed record validation: strict bounds & overflow checks BEFORE accessing payload!
     const uint8_t flags = decode_flags(word);
-    if ((flags & ~kRecordFlagHasCrc32c) != 0U) {
+    if ((flags & ~kRecordFlagHasCrc32c) != 0U) [[unlikely]] {
         res.kind = ReadRecordResult::Kind::Corrupted;
-        res.error = Status::Error(ErrorCode::CorruptedData, "unknown record flags");
+        res.error_code = ErrorCode::CorruptedData;
+        res.error_msg = "unknown record flags";
         return res;
     }
     const uint64_t payload_len = decode_payload_length(word);
-    if (payload_len > max_message_size) {
+    if (payload_len > max_message_size) [[unlikely]] {
         res.kind = ReadRecordResult::Kind::Corrupted;
-        res.error = Status::Error(ErrorCode::CorruptedData,
-                                  "record payload_len exceeds max_message_size");
+        res.error_code = ErrorCode::CorruptedData;
+        res.error_msg = "record payload_len exceeds max_message_size";
         return res;
     }
 
@@ -466,10 +471,10 @@ ReadRecordResult Segment::inspect_slot(uint64_t offset,
     uint64_t total_size = 0;
     if (!record_total_size_checked(payload_len, padded_len, total_size) ||
         total_size > header_.segment_capacity - offset ||
-        (header_.segment_capacity - (offset + total_size)) < kSealReserveSize) {
+        (header_.segment_capacity - (offset + total_size)) < kSealReserveSize) [[unlikely]] {
         res.kind = ReadRecordResult::Kind::Corrupted;
-        res.error = Status::Error(ErrorCode::CorruptedData,
-                                  "record length overflows segment bounds");
+        res.error_code = ErrorCode::CorruptedData;
+        res.error_msg = "record length overflows segment bounds";
         return res;
     }
 
@@ -477,15 +482,17 @@ ReadRecordResult Segment::inspect_slot(uint64_t offset,
     const uint32_t payload_crc = hdr->payload_crc32c;
     const uint64_t aux = hdr->aux;
     const uint32_t expected_hcrc = compute_record_header_crc(word, seq, payload_crc, aux);
-    if (aux != 0 || hdr->header_crc32c != expected_hcrc) {
+    if (aux != 0 || hdr->header_crc32c != expected_hcrc) [[unlikely]] {
         res.kind = ReadRecordResult::Kind::Corrupted;
-        res.error = Status::Error(ErrorCode::CorruptedData, "record header CRC32C mismatch");
+        res.error_code = ErrorCode::CorruptedData;
+        res.error_msg = "record header CRC32C mismatch";
         return res;
     }
 
-    if (expected_seq.has_value() && seq != *expected_seq) {
+    if (expected_seq.has_value() && seq != *expected_seq) [[unlikely]] {
         res.kind = ReadRecordResult::Kind::Corrupted;
-        res.error = Status::Error(ErrorCode::CorruptedData, "record sequence mismatch");
+        res.error_code = ErrorCode::CorruptedData;
+        res.error_msg = "record sequence mismatch";
         return res;
     }
 
@@ -493,9 +500,10 @@ ReadRecordResult Segment::inspect_slot(uint64_t offset,
         reinterpret_cast<const std::byte*>(mapping_.data() + offset + kRecordHeaderSize);
     if (verify_payload_crc && (flags & kRecordFlagHasCrc32c) != 0U) {
         const uint32_t actual_crc = crc32c(payload_ptr, static_cast<size_t>(payload_len));
-        if (actual_crc != payload_crc) {
+        if (actual_crc != payload_crc) [[unlikely]] {
             res.kind = ReadRecordResult::Kind::Corrupted;
-            res.error = Status::Error(ErrorCode::CorruptedData, "record payload CRC32C mismatch");
+            res.error_code = ErrorCode::CorruptedData;
+            res.error_msg = "record payload CRC32C mismatch";
             return res;
         }
     }
@@ -514,9 +522,9 @@ ReadRecordResult Segment::verify_committed_at(uint64_t offset,
     auto res = inspect_slot(offset, expected_seq, max_message_size, verify_payload_crc);
     if (res.kind != ReadRecordResult::Kind::Committed) {
         res.kind = ReadRecordResult::Kind::Corrupted;
-        if (res.error.ok()) {
-            res.error = Status::Error(ErrorCode::CorruptedData,
-                                      "expected committed record at verified offset");
+        if (res.error_code == ErrorCode::Ok) {
+            res.error_code = ErrorCode::CorruptedData;
+            res.error_msg = "expected committed record at verified offset";
         }
     }
     return res;

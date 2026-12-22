@@ -57,7 +57,8 @@ void WriteReservation::abort() noexcept {
         segment_->abort_write(record_offset_);
     }
     if (queue_) {
-        queue_->metrics().inc_reserve_aborts();
+        const size_t ws = appender_state_ ? appender_state_->metrics_stripe : 0;
+        queue_->metrics().inc_reserve_aborts(ws);
         if (lock_held_) {
             queue_->release_write_lock();
             lock_held_ = false;
@@ -147,7 +148,8 @@ Result<Sequence> WriteReservation::commit(size_t actual_size) {
         st_ref->last_appended = committed_seq;
         st_ref->cached_segment = committed_seg;
     }
-    q_ref->metrics().inc_append_success(actual_size);
+    const size_t ws = st_ref ? st_ref->metrics_stripe : 0;
+    q_ref->metrics().inc_append_success(ws, actual_size);
     cleanup_after_commit();
     q_ref->control().notify_waiters_if_needed(/*after_seq_cst_unlock=*/true);
     if (st_ref && committed_seg) {
@@ -159,7 +161,8 @@ Result<Sequence> WriteReservation::commit(size_t actual_size) {
 }
 
 Appender::Appender(std::shared_ptr<detail::QueueImpl> queue)
-    : queue_(std::move(queue)), state_(std::make_shared<detail::AppenderState>()) {}
+    : queue_(std::move(queue)),
+      state_(std::make_shared<detail::AppenderState>(queue_.get())) {}
 
 Appender::Appender(Appender&& other) noexcept = default;
 Appender& Appender::operator=(Appender&& other) noexcept = default;
@@ -177,10 +180,11 @@ Result<Sequence> Appender::append(ByteSpan payload) {
     if (!valid()) {
         return Status::Error(ErrorCode::InvalidArgument, "appender is not valid");
     }
-    queue_->metrics().inc_append_calls();
+    const size_t ws = state_->metrics_stripe;
+    queue_->metrics().inc_append_calls(ws);
 
-    if (state_->has_active_reservation) {
-        queue_->metrics().inc_append_errors();
+    if (state_->has_active_reservation) [[unlikely]] {
+        queue_->metrics().inc_append_errors(ws);
         return Status::Error(ErrorCode::ActiveReservation,
                              "cannot append while a WriteReservation is active on this Appender");
     }
@@ -189,8 +193,8 @@ Result<Sequence> Appender::append(ByteSpan payload) {
     uint64_t padded = 0;
     uint64_t total = 0;
     if (payload.size() > max_len ||
-        !detail::record_total_size_checked(payload.size(), padded, total)) {
-        queue_->metrics().inc_append_errors();
+        !detail::record_total_size_checked(payload.size(), padded, total)) [[unlikely]] {
+        queue_->metrics().inc_append_errors(ws);
         return Status::Error(ErrorCode::MessageTooLarge,
                              "payload length " + std::to_string(payload.size()) +
                                  " exceeds max_message_size " + std::to_string(max_len));
@@ -202,8 +206,8 @@ Result<Sequence> Appender::append(ByteSpan payload) {
         use_crc ? detail::crc32c(payload.data(), payload.size()) : 0U;
 
     auto lock_st = queue_->acquire_write_lock_and_recover();
-    if (!lock_st.ok()) {
-        queue_->metrics().inc_append_errors();
+    if (!lock_st.ok()) [[unlikely]] {
+        queue_->metrics().inc_append_errors(ws);
         return lock_st;
     }
 
@@ -216,23 +220,23 @@ Result<Sequence> Appender::append(ByteSpan payload) {
     };
 
     auto tail_res = queue_->current_tail_locked(state_->cached_segment);
-    if (!tail_res) {
+    if (!tail_res) [[unlikely]] {
         unlock_if_held();
-        queue_->metrics().inc_append_errors();
+        queue_->metrics().inc_append_errors(ws);
         return tail_res.status();
     }
     detail::TailLocation tail = std::move(tail_res.value());
 
-    if (tail.next_sequence == kInvalidSequence) {
+    if (tail.next_sequence == kInvalidSequence) [[unlikely]] {
         unlock_if_held();
-        queue_->metrics().inc_append_errors();
+        queue_->metrics().inc_append_errors(ws);
         return Status::Error(ErrorCode::SequenceExhausted, "64-bit sequence space exhausted");
     }
 
     auto ready_res = queue_->ensure_space_for_record_locked(tail, payload.size());
-    if (!ready_res) {
+    if (!ready_res) [[unlikely]] {
         unlock_if_held();
-        queue_->metrics().inc_append_errors();
+        queue_->metrics().inc_append_errors(ws);
         return ready_res.status();
     }
     tail = std::move(ready_res.value());
@@ -240,11 +244,11 @@ Result<Sequence> Appender::append(ByteSpan payload) {
     auto next_off_res = tail.segment->write_and_commit(
         tail.offset, tail.next_sequence, payload, queue_->config().checksum_mode,
         precomputed_crc, use_crc);
-    if (!next_off_res) {
+    if (!next_off_res) [[unlikely]] {
         // Fault before commit -> reset slot to Empty before unlocking.
         tail.segment->abort_write(tail.offset);
         unlock_if_held();
-        queue_->metrics().inc_append_errors();
+        queue_->metrics().inc_append_errors(ws);
         return next_off_res.status();
     }
 
@@ -275,7 +279,7 @@ Result<Sequence> Appender::append(ByteSpan payload) {
         auto s = tail.segment->sync_data();
         if (!s.ok()) {
             unlock_if_held();
-            queue_->metrics().inc_append_errors();
+            queue_->metrics().inc_append_errors(ws);
             return Status::Error(ErrorCode::OutcomeUnknown,
                                  "record committed to page cache but fdatasync failed: " +
                                      s.to_string(),
@@ -301,7 +305,7 @@ Result<Sequence> Appender::append(ByteSpan payload) {
 
     state_->last_appended = committed_seq;
     state_->cached_segment = tail.segment;
-    queue_->metrics().inc_append_success(payload.size());
+    queue_->metrics().inc_append_success(ws, payload.size());
     return committed_seq;
 }
 
@@ -309,10 +313,11 @@ Result<WriteReservation> Appender::reserve(size_t payload_size) {
     if (!valid()) {
         return Status::Error(ErrorCode::InvalidArgument, "appender is not valid");
     }
-    queue_->metrics().inc_append_calls();
+    const size_t ws = state_->metrics_stripe;
+    queue_->metrics().inc_append_calls(ws);
 
     if (state_->has_active_reservation) {
-        queue_->metrics().inc_append_errors();
+        queue_->metrics().inc_append_errors(ws);
         return Status::Error(ErrorCode::ActiveReservation,
                              "cannot nest reserve() on the same Appender");
     }
@@ -322,34 +327,34 @@ Result<WriteReservation> Appender::reserve(size_t payload_size) {
     uint64_t total = 0;
     if (payload_size > max_len ||
         !detail::record_total_size_checked(payload_size, padded, total)) {
-        queue_->metrics().inc_append_errors();
+        queue_->metrics().inc_append_errors(ws);
         return Status::Error(ErrorCode::MessageTooLarge,
                              "reserved size exceeds max_message_size");
     }
 
     auto lock_st = queue_->acquire_write_lock_and_recover();
     if (!lock_st.ok()) {
-        queue_->metrics().inc_append_errors();
+        queue_->metrics().inc_append_errors(ws);
         return lock_st;
     }
 
     auto tail_res = queue_->current_tail_locked(state_->cached_segment);
     if (!tail_res) {
         queue_->release_write_lock();
-        queue_->metrics().inc_append_errors();
+        queue_->metrics().inc_append_errors(ws);
         return tail_res.status();
     }
     detail::TailLocation tail = std::move(tail_res.value());
     if (tail.next_sequence == kInvalidSequence) {
         queue_->release_write_lock();
-        queue_->metrics().inc_append_errors();
+        queue_->metrics().inc_append_errors(ws);
         return Status::Error(ErrorCode::SequenceExhausted, "sequence space exhausted");
     }
 
     auto ready_res = queue_->ensure_space_for_record_locked(tail, payload_size);
     if (!ready_res) {
         queue_->release_write_lock();
-        queue_->metrics().inc_append_errors();
+        queue_->metrics().inc_append_errors(ws);
         return ready_res.status();
     }
     tail = std::move(ready_res.value());
@@ -429,13 +434,14 @@ BatchResult Appender::append_batch(std::span<const ByteSpan> payloads,
     }
     detail::TailLocation tail = std::move(tail_res.value());
 
+    const size_t ws = state_->metrics_stripe;
     size_t batch_bytes = 0;
     for (size_t i = 0; i < limit; ++i) {
         const ByteSpan payload = payloads[i];
         if (i > 0 && batch_bytes + payload.size() > options.max_bytes) {
             break;
         }
-        queue_->metrics().inc_append_calls();
+        queue_->metrics().inc_append_calls(ws);
 
         uint64_t padded = 0;
         uint64_t total = 0;
@@ -444,13 +450,13 @@ BatchResult Appender::append_batch(std::span<const ByteSpan> payloads,
             out.failed_index = i;
             out.status = Status::Error(ErrorCode::MessageTooLarge,
                                        "batch item exceeds max_message_size");
-            queue_->metrics().inc_append_errors();
+            queue_->metrics().inc_append_errors(ws);
             break;
         }
         if (tail.next_sequence == kInvalidSequence) {
             out.failed_index = i;
             out.status = Status::Error(ErrorCode::SequenceExhausted, "sequence space exhausted");
-            queue_->metrics().inc_append_errors();
+            queue_->metrics().inc_append_errors(ws);
             break;
         }
 
@@ -458,7 +464,7 @@ BatchResult Appender::append_batch(std::span<const ByteSpan> payloads,
         if (!ready_res) {
             out.failed_index = i;
             out.status = ready_res.status();
-            queue_->metrics().inc_append_errors();
+            queue_->metrics().inc_append_errors(ws);
             break;
         }
         tail = std::move(ready_res.value());
@@ -471,7 +477,7 @@ BatchResult Appender::append_batch(std::span<const ByteSpan> payloads,
             tail.segment->abort_write(tail.offset);
             out.failed_index = i;
             out.status = next_off_res.status();
-            queue_->metrics().inc_append_errors();
+            queue_->metrics().inc_append_errors(ws);
             break;
         }
 
@@ -490,7 +496,7 @@ BatchResult Appender::append_batch(std::span<const ByteSpan> payloads,
 
         state_->last_appended = tail.next_sequence - 1;
         state_->cached_segment = tail.segment;
-        queue_->metrics().inc_append_success(payload.size());
+        queue_->metrics().inc_append_success(ws, payload.size());
     }
 
     if (out.committed_count > 0) {

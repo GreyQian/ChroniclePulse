@@ -5,21 +5,42 @@
 
 #include <array>
 #include <atomic>
+#include <cstddef>
 
 namespace chroniclepulse::detail {
 
 struct MetricsCounters {
 #if CHRONICLEPULSE_ENABLE_METRICS
-    static constexpr size_t kReaderStripes = 16;
+    static constexpr size_t kWriterStripes = 32;
+    static constexpr size_t kReaderStripes = 32;
 
-    // Cache line 0: producer hot counters (isolated from readers and control counters)
-    alignas(kCacheLineSize) std::atomic<uint64_t> append_calls{0};
-    std::atomic<uint64_t> append_success{0};
-    std::atomic<uint64_t> append_bytes{0};
-    std::atomic<uint64_t> append_errors{0};
-    std::atomic<uint64_t> reserve_aborts{0};
+    // Exclusive per-Appender stripes: when exclusively claimed (idx < kWriterStripes), the single
+    // owning Appender updates counters with relaxed load+store (zero `LOCK` instructions on x86_64,
+    // zero cross-producer cache-line contention, 100% TSan-clean std::atomic).
+    struct alignas(kCacheLineSize) WriterStripe {
+        std::atomic<bool> claimed{false};
+        std::atomic<uint64_t> append_calls{0};
+        std::atomic<uint64_t> append_success{0};
+        std::atomic<uint64_t> append_bytes{0};
+        std::atomic<uint64_t> append_errors{0};
+        std::atomic<uint64_t> reserve_aborts{0};
+    };
 
-    // Cache line 1: rare / lifecycle / index / preheat counters
+    // Exclusive per-Tailer stripes: eliminates `LOCK ADDQ` on both poll() hits and empty spins.
+    struct alignas(kCacheLineSize) ReaderStripe {
+        std::atomic<bool> claimed{false};
+        std::atomic<uint64_t> poll_hits{0};
+        std::atomic<uint64_t> poll_empty{0};
+        std::atomic<uint64_t> poll_bytes{0};
+    };
+
+    std::array<WriterStripe, kWriterStripes> writer_stripes{};
+    alignas(kCacheLineSize) WriterStripe writer_overflow{};
+
+    std::array<ReaderStripe, kReaderStripes> reader_stripes{};
+    alignas(kCacheLineSize) ReaderStripe reader_overflow{};
+
+    // Rare / lifecycle / index / preheat counters
     alignas(kCacheLineSize) std::atomic<uint64_t> segment_rolls{0};
     std::atomic<uint64_t> preheat_hits{0};
     std::atomic<uint64_t> preheat_misses{0};
@@ -27,36 +48,100 @@ struct MetricsCounters {
     std::atomic<uint64_t> index_hits{0};
     std::atomic<uint64_t> index_fallbacks{0};
     std::atomic<uint64_t> checkpoint_saves{0};
-    std::atomic<uint64_t> next_reader_stripe{0};
 
-    // Cache lines 2..17: per-reader isolated stripes (zero false sharing across readers & writers!)
-    struct alignas(kCacheLineSize) ReaderStripe {
-        std::atomic<uint64_t> poll_hits{0};
-        std::atomic<uint64_t> poll_empty{0};
-        std::atomic<uint64_t> poll_bytes{0};
-    };
-    std::array<ReaderStripe, kReaderStripes> reader_stripes{};
-
-    [[nodiscard]] size_t alloc_reader_stripe() noexcept {
-        return static_cast<size_t>(
-            next_reader_stripe.fetch_add(1, std::memory_order_relaxed) % kReaderStripes);
+    [[nodiscard]] size_t acquire_writer_stripe() noexcept {
+        for (size_t i = 0; i < kWriterStripes; ++i) {
+            bool expected = false;
+            if (writer_stripes[i].claimed.compare_exchange_strong(
+                    expected, true, std::memory_order_acq_rel, std::memory_order_relaxed)) {
+                return i;
+            }
+        }
+        return kWriterStripes;  // Shared overflow stripe
     }
 
-    void inc_append_calls() noexcept { append_calls.fetch_add(1, std::memory_order_relaxed); }
-    void inc_append_success(uint64_t bytes) noexcept {
-        append_success.fetch_add(1, std::memory_order_relaxed);
-        append_bytes.fetch_add(bytes, std::memory_order_relaxed);
+    void release_writer_stripe(size_t idx) noexcept {
+        if (idx < kWriterStripes) {
+            writer_stripes[idx].claimed.store(false, std::memory_order_release);
+        }
     }
-    void inc_append_errors() noexcept { append_errors.fetch_add(1, std::memory_order_relaxed); }
-    void inc_reserve_aborts() noexcept { reserve_aborts.fetch_add(1, std::memory_order_relaxed); }
+
+    [[nodiscard]] size_t acquire_reader_stripe() noexcept {
+        for (size_t i = 0; i < kReaderStripes; ++i) {
+            bool expected = false;
+            if (reader_stripes[i].claimed.compare_exchange_strong(
+                    expected, true, std::memory_order_acq_rel, std::memory_order_relaxed)) {
+                return i;
+            }
+        }
+        return kReaderStripes;  // Shared overflow stripe
+    }
+
+    void release_reader_stripe(size_t idx) noexcept {
+        if (idx < kReaderStripes) {
+            reader_stripes[idx].claimed.store(false, std::memory_order_release);
+        }
+    }
+
+    static inline void add_single_writer(std::atomic<uint64_t>& counter, uint64_t delta) noexcept {
+        const uint64_t cur = counter.load(std::memory_order_relaxed);
+        counter.store(cur + delta, std::memory_order_relaxed);
+    }
+
+    void inc_append_calls(size_t stripe) noexcept {
+        if (stripe < kWriterStripes) [[likely]] {
+            add_single_writer(writer_stripes[stripe].append_calls, 1);
+        } else {
+            writer_overflow.append_calls.fetch_add(1, std::memory_order_relaxed);
+        }
+    }
+
+    void inc_append_success(size_t stripe, uint64_t bytes) noexcept {
+        if (stripe < kWriterStripes) [[likely]] {
+            auto& ws = writer_stripes[stripe];
+            add_single_writer(ws.append_success, 1);
+            add_single_writer(ws.append_bytes, bytes);
+        } else {
+            writer_overflow.append_success.fetch_add(1, std::memory_order_relaxed);
+            writer_overflow.append_bytes.fetch_add(bytes, std::memory_order_relaxed);
+        }
+    }
+
+    void inc_append_errors(size_t stripe) noexcept {
+        if (stripe < kWriterStripes) [[likely]] {
+            add_single_writer(writer_stripes[stripe].append_errors, 1);
+        } else {
+            writer_overflow.append_errors.fetch_add(1, std::memory_order_relaxed);
+        }
+    }
+
+    void inc_reserve_aborts(size_t stripe) noexcept {
+        if (stripe < kWriterStripes) [[likely]] {
+            add_single_writer(writer_stripes[stripe].reserve_aborts, 1);
+        } else {
+            writer_overflow.reserve_aborts.fetch_add(1, std::memory_order_relaxed);
+        }
+    }
+
     void inc_poll_hits(size_t stripe, uint64_t bytes) noexcept {
-        auto& st = reader_stripes[stripe % kReaderStripes];
-        st.poll_hits.fetch_add(1, std::memory_order_relaxed);
-        st.poll_bytes.fetch_add(bytes, std::memory_order_relaxed);
+        if (stripe < kReaderStripes) [[likely]] {
+            auto& rs = reader_stripes[stripe];
+            add_single_writer(rs.poll_hits, 1);
+            add_single_writer(rs.poll_bytes, bytes);
+        } else {
+            reader_overflow.poll_hits.fetch_add(1, std::memory_order_relaxed);
+            reader_overflow.poll_bytes.fetch_add(bytes, std::memory_order_relaxed);
+        }
     }
+
     void inc_poll_empty(size_t stripe) noexcept {
-        reader_stripes[stripe % kReaderStripes].poll_empty.fetch_add(1, std::memory_order_relaxed);
+        if (stripe < kReaderStripes) [[likely]] {
+            add_single_writer(reader_stripes[stripe].poll_empty, 1);
+        } else {
+            reader_overflow.poll_empty.fetch_add(1, std::memory_order_relaxed);
+        }
     }
+
     void inc_segment_rolls() noexcept { segment_rolls.fetch_add(1, std::memory_order_relaxed); }
     void inc_preheat_hits() noexcept { preheat_hits.fetch_add(1, std::memory_order_relaxed); }
     void inc_preheat_misses() noexcept { preheat_misses.fetch_add(1, std::memory_order_relaxed); }
@@ -67,16 +152,28 @@ struct MetricsCounters {
 
     [[nodiscard]] MetricsSnapshot snapshot() const noexcept {
         MetricsSnapshot s;
-        s.append_calls = append_calls.load(std::memory_order_relaxed);
-        s.append_success = append_success.load(std::memory_order_relaxed);
-        s.append_bytes = append_bytes.load(std::memory_order_relaxed);
-        s.append_errors = append_errors.load(std::memory_order_relaxed);
-        s.reserve_aborts = reserve_aborts.load(std::memory_order_relaxed);
-        for (const auto& st : reader_stripes) {
-            s.poll_hits += st.poll_hits.load(std::memory_order_relaxed);
-            s.poll_empty += st.poll_empty.load(std::memory_order_relaxed);
-            s.poll_bytes += st.poll_bytes.load(std::memory_order_relaxed);
+        auto acc_writer = [&](const WriterStripe& ws) noexcept {
+            s.append_calls += ws.append_calls.load(std::memory_order_relaxed);
+            s.append_success += ws.append_success.load(std::memory_order_relaxed);
+            s.append_bytes += ws.append_bytes.load(std::memory_order_relaxed);
+            s.append_errors += ws.append_errors.load(std::memory_order_relaxed);
+            s.reserve_aborts += ws.reserve_aborts.load(std::memory_order_relaxed);
+        };
+        for (const auto& ws : writer_stripes) {
+            acc_writer(ws);
         }
+        acc_writer(writer_overflow);
+
+        auto acc_reader = [&](const ReaderStripe& rs) noexcept {
+            s.poll_hits += rs.poll_hits.load(std::memory_order_relaxed);
+            s.poll_empty += rs.poll_empty.load(std::memory_order_relaxed);
+            s.poll_bytes += rs.poll_bytes.load(std::memory_order_relaxed);
+        };
+        for (const auto& rs : reader_stripes) {
+            acc_reader(rs);
+        }
+        acc_reader(reader_overflow);
+
         s.segment_rolls = segment_rolls.load(std::memory_order_relaxed);
         s.preheat_hits = preheat_hits.load(std::memory_order_relaxed);
         s.preheat_misses = preheat_misses.load(std::memory_order_relaxed);
@@ -87,11 +184,14 @@ struct MetricsCounters {
         return s;
     }
 #else
-    [[nodiscard]] size_t alloc_reader_stripe() noexcept { return 0; }
-    void inc_append_calls() noexcept {}
-    void inc_append_success(uint64_t) noexcept {}
-    void inc_append_errors() noexcept {}
-    void inc_reserve_aborts() noexcept {}
+    [[nodiscard]] size_t acquire_writer_stripe() noexcept { return 0; }
+    void release_writer_stripe(size_t) noexcept {}
+    [[nodiscard]] size_t acquire_reader_stripe() noexcept { return 0; }
+    void release_reader_stripe(size_t) noexcept {}
+    void inc_append_calls(size_t) noexcept {}
+    void inc_append_success(size_t, uint64_t) noexcept {}
+    void inc_append_errors(size_t) noexcept {}
+    void inc_reserve_aborts(size_t) noexcept {}
     void inc_poll_hits(size_t, uint64_t) noexcept {}
     void inc_poll_empty(size_t) noexcept {}
     void inc_segment_rolls() noexcept {}

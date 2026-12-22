@@ -9,14 +9,16 @@
 namespace chroniclepulse {
 
 ReadView::ReadView(ReadView&& other) noexcept
-    : segment_pin_(std::move(other.segment_pin_)),
-      tailer_state_(std::move(other.tailer_state_)),
+    : segment_pin_(other.segment_pin_),
+      tailer_state_(other.tailer_state_),
       sequence_(other.sequence_),
       segment_id_(other.segment_id_),
       next_offset_(other.next_offset_),
       payload_(other.payload_),
       valid_(other.valid_),
       advanced_(other.advanced_) {
+    other.segment_pin_ = nullptr;
+    other.tailer_state_ = nullptr;
     other.valid_ = false;
     other.advanced_ = true;
     other.payload_ = {};
@@ -24,17 +26,27 @@ ReadView::ReadView(ReadView&& other) noexcept
 
 ReadView& ReadView::operator=(ReadView&& other) noexcept {
     if (this != &other) {
-        if (valid_ && !advanced_ && tailer_state_) {
-            tailer_state_->has_active_view = false;
+        if (valid_ && !advanced_ && tailer_state_ != nullptr) {
+            tailer_state_->has_active_view.store(false, std::memory_order_release);
         }
-        segment_pin_ = std::move(other.segment_pin_);
-        tailer_state_ = std::move(other.tailer_state_);
+        if (segment_pin_ != nullptr) {
+            segment_pin_->release_borrowed();
+        }
+        if (tailer_state_ != nullptr) {
+            tailer_state_->release_borrowed();
+        }
+
+        segment_pin_ = other.segment_pin_;
+        tailer_state_ = other.tailer_state_;
         sequence_ = other.sequence_;
         segment_id_ = other.segment_id_;
         next_offset_ = other.next_offset_;
         payload_ = other.payload_;
         valid_ = other.valid_;
         advanced_ = other.advanced_;
+
+        other.segment_pin_ = nullptr;
+        other.tailer_state_ = nullptr;
         other.valid_ = false;
         other.advanced_ = true;
         other.payload_ = {};
@@ -43,9 +55,15 @@ ReadView& ReadView::operator=(ReadView&& other) noexcept {
 }
 
 ReadView::~ReadView() {
-    if (valid_ && !advanced_ && tailer_state_) {
+    if (valid_ && !advanced_ && tailer_state_ != nullptr) {
         // Released without advance(): cursor intentionally stays at sequence_ so next poll rereads!
-        tailer_state_->has_active_view = false;
+        tailer_state_->has_active_view.store(false, std::memory_order_release);
+    }
+    if (segment_pin_ != nullptr) {
+        segment_pin_->release_borrowed();
+    }
+    if (tailer_state_ != nullptr) {
+        tailer_state_->release_borrowed();
     }
 }
 
@@ -53,25 +71,63 @@ void ReadView::advance() noexcept {
     if (!valid_ || advanced_) {
         return;
     }
-    if (tailer_state_) {
+    if (tailer_state_ != nullptr) [[likely]] {
         tailer_state_->current_offset = next_offset_;
         tailer_state_->next_sequence = sequence_ + 1;
-        tailer_state_->has_active_view = false;
+        tailer_state_->has_active_view.store(false, std::memory_order_release);
     }
     advanced_ = true;
 }
 
 Tailer::Tailer(std::shared_ptr<detail::QueueImpl> queue,
-               std::shared_ptr<detail::TailerState> state)
-    : queue_(std::move(queue)), state_(std::move(state)) {}
+               detail::TailerState* state) noexcept
+    : queue_(std::move(queue)), state_(state) {}
 
-Tailer::Tailer(Tailer&& other) noexcept = default;
-Tailer& Tailer::operator=(Tailer&& other) noexcept = default;
+Tailer::Tailer(Tailer&& other) noexcept
+    : queue_(std::move(other.queue_)), state_(other.state_) {
+    if (state_ != nullptr) {
+        state_->flush_bias_before_owner_move();
+        if (state_->cached_pin != nullptr) {
+            state_->cached_pin->flush_bias_before_owner_move();
+        }
+    }
+    other.state_ = nullptr;
+}
+
+Tailer& Tailer::operator=(Tailer&& other) noexcept {
+    if (this != &other) {
+        if (state_ != nullptr) {
+            state_->named_lock.unlock();
+            state_->metrics_owner = nullptr;
+            if (queue_) {
+                queue_->metrics().release_reader_stripe(state_->metrics_stripe);
+            }
+            state_->release_owner();
+        }
+        queue_ = std::move(other.queue_);
+        state_ = other.state_;
+        if (state_ != nullptr) {
+            state_->flush_bias_before_owner_move();
+            if (state_->cached_pin != nullptr) {
+                state_->cached_pin->flush_bias_before_owner_move();
+            }
+        }
+        other.state_ = nullptr;
+    }
+    return *this;
+}
 
 Tailer::~Tailer() {
     // Intentionally does NOT auto-checkpoint named subscriptions!
-    if (state_) {
+    if (state_ != nullptr) {
         state_->named_lock.unlock();
+        // Release metrics stripe while QueueImpl is guaranteed still alive via queue_!
+        state_->metrics_owner = nullptr;
+        if (queue_) {
+            queue_->metrics().release_reader_stripe(state_->metrics_stripe);
+        }
+        state_->release_owner();
+        state_ = nullptr;
     }
 }
 
@@ -80,10 +136,10 @@ bool Tailer::valid() const noexcept {
 }
 
 Result<ReadView> Tailer::poll() {
-    if (!valid()) {
+    if (!valid()) [[unlikely]] {
         return Status::Error(ErrorCode::InvalidArgument, "tailer is not valid");
     }
-    if (state_->has_active_view) {
+    if (state_->has_active_view.load(std::memory_order_acquire)) [[unlikely]] {
         return Status::Error(ErrorCode::ActiveView,
                              "cannot poll while a previous ReadView is still active");
     }
@@ -93,23 +149,24 @@ Result<ReadView> Tailer::poll() {
 
     while (true) {
         if (!state_->cached_segment ||
-            state_->cached_segment->segment_id() != state_->current_segment_id) {
+            state_->cached_segment->segment_id() != state_->current_segment_id) [[unlikely]] {
             auto seg_res = queue_->get_or_open_segment(state_->current_segment_id, false);
             if (!seg_res) {
                 return seg_res.status();
             }
-            state_->cached_segment = seg_res.value();
-            state_->cached_pin = std::make_shared<detail::SegmentPin>(
-                detail::SegmentPin{state_->cached_segment});
-        } else if (!state_->cached_pin || state_->cached_pin->segment != state_->cached_segment) {
-            state_->cached_pin = std::make_shared<detail::SegmentPin>(
-                detail::SegmentPin{state_->cached_segment});
+            state_->reset_cached_pin(seg_res.value());
+        } else if (state_->cached_pin == nullptr ||
+                   state_->cached_pin->segment != state_->cached_segment) [[unlikely]] {
+            state_->reset_cached_pin(state_->cached_segment);
         }
 
         auto slot = state_->cached_segment->inspect_slot(
             state_->current_offset, state_->next_sequence, max_len, verify_crc);
 
         if (slot.kind == detail::ReadRecordResult::Kind::Committed) {
+            state_->cached_pin->acquire_borrowed_from_owner();
+            state_->acquire_borrowed_from_owner();
+
             ReadView view;
             view.segment_pin_ = state_->cached_pin;
             view.tailer_state_ = state_;
@@ -119,9 +176,14 @@ Result<ReadView> Tailer::poll() {
             view.payload_ = slot.payload;
             view.valid_ = true;
             view.advanced_ = false;
-            state_->has_active_view = true;
+            state_->has_active_view.store(true, std::memory_order_relaxed);
             queue_->metrics().inc_poll_hits(state_->metrics_stripe, slot.payload.size());
             return view;
+        }
+
+        if (slot.kind == detail::ReadRecordResult::Kind::NoData) [[likely]] {
+            queue_->metrics().inc_poll_empty(state_->metrics_stripe);
+            return Status::Error(ErrorCode::NoData);
         }
 
         if (slot.kind == detail::ReadRecordResult::Kind::Sealed) {
@@ -129,32 +191,25 @@ Result<ReadView> Tailer::poll() {
             if (!next_seg) {
                 return next_seg.status();
             }
-            if (next_seg.value()->base_sequence() != slot.sealed.next_base_sequence) {
+            if (next_seg.value()->base_sequence() != slot.sealed.next_base_sequence) [[unlikely]] {
                 return Status::Error(ErrorCode::CorruptedData,
                                      "sealed next_base_sequence does not match next segment header");
             }
-            state_->cached_segment = next_seg.value();
-            state_->cached_pin = std::make_shared<detail::SegmentPin>(
-                detail::SegmentPin{state_->cached_segment});
+            state_->reset_cached_pin(next_seg.value());
             state_->current_segment_id = slot.sealed.next_segment_id;
             state_->current_offset = kSegmentHeaderSize;
             continue;
         }
 
-        if (slot.kind == detail::ReadRecordResult::Kind::NoData) {
-            queue_->metrics().inc_poll_empty(state_->metrics_stripe);
-            return Status::Error(ErrorCode::NoData);
-        }
-
-        return slot.error;
+        return slot.to_error_status();
     }
 }
 
 Result<Sequence> Tailer::poll_copy(std::vector<std::byte>& out_payload) {
-    if (!valid()) {
+    if (!valid()) [[unlikely]] {
         return Status::Error(ErrorCode::InvalidArgument, "tailer is not valid");
     }
-    if (state_->has_active_view) {
+    if (state_->has_active_view.load(std::memory_order_acquire)) [[unlikely]] {
         return Status::Error(ErrorCode::ActiveView,
                              "cannot poll_copy while a previous ReadView is still active");
     }
@@ -164,14 +219,12 @@ Result<Sequence> Tailer::poll_copy(std::vector<std::byte>& out_payload) {
 
     while (true) {
         if (!state_->cached_segment ||
-            state_->cached_segment->segment_id() != state_->current_segment_id) {
+            state_->cached_segment->segment_id() != state_->current_segment_id) [[unlikely]] {
             auto seg_res = queue_->get_or_open_segment(state_->current_segment_id, false);
             if (!seg_res) {
                 return seg_res.status();
             }
-            state_->cached_segment = seg_res.value();
-            state_->cached_pin = std::make_shared<detail::SegmentPin>(
-                detail::SegmentPin{state_->cached_segment});
+            state_->reset_cached_pin(seg_res.value());
         }
 
         auto slot = state_->cached_segment->inspect_slot(
@@ -188,29 +241,27 @@ Result<Sequence> Tailer::poll_copy(std::vector<std::byte>& out_payload) {
             return slot.sequence;
         }
 
+        if (slot.kind == detail::ReadRecordResult::Kind::NoData) [[likely]] {
+            queue_->metrics().inc_poll_empty(state_->metrics_stripe);
+            return Status::Error(ErrorCode::NoData);
+        }
+
         if (slot.kind == detail::ReadRecordResult::Kind::Sealed) {
             auto next_seg = queue_->get_or_open_segment(slot.sealed.next_segment_id, false);
             if (!next_seg) {
                 return next_seg.status();
             }
-            if (next_seg.value()->base_sequence() != slot.sealed.next_base_sequence) {
+            if (next_seg.value()->base_sequence() != slot.sealed.next_base_sequence) [[unlikely]] {
                 return Status::Error(ErrorCode::CorruptedData,
                                      "sealed next_base_sequence does not match next segment header");
             }
-            state_->cached_segment = next_seg.value();
-            state_->cached_pin = std::make_shared<detail::SegmentPin>(
-                detail::SegmentPin{state_->cached_segment});
+            state_->reset_cached_pin(next_seg.value());
             state_->current_segment_id = slot.sealed.next_segment_id;
             state_->current_offset = kSegmentHeaderSize;
             continue;
         }
 
-        if (slot.kind == detail::ReadRecordResult::Kind::NoData) {
-            queue_->metrics().inc_poll_empty(state_->metrics_stripe);
-            return Status::Error(ErrorCode::NoData);
-        }
-
-        return slot.error;
+        return slot.to_error_status();
     }
 }
 
@@ -270,7 +321,7 @@ Status Tailer::seek(Sequence target_sequence) {
     if (!valid()) {
         return Status::Error(ErrorCode::InvalidArgument, "tailer is not valid");
     }
-    if (state_->has_active_view) {
+    if (state_->has_active_view.load(std::memory_order_acquire)) {
         return Status::Error(ErrorCode::ActiveView,
                              "cannot seek while a ReadView is active");
     }
@@ -284,7 +335,7 @@ Status Tailer::seek(Sequence target_sequence) {
         return loc.status();
     }
 
-    state_->cached_segment = loc.value().segment;
+    state_->reset_cached_pin(loc.value().segment);
     state_->current_segment_id = loc.value().segment_id;
     state_->current_offset = loc.value().offset;
     state_->next_sequence = target_sequence;
@@ -299,7 +350,7 @@ Status Tailer::seek_to_end() {
     if (!valid()) {
         return Status::Error(ErrorCode::InvalidArgument, "tailer is not valid");
     }
-    if (state_->has_active_view) {
+    if (state_->has_active_view.load(std::memory_order_acquire)) {
         return Status::Error(ErrorCode::ActiveView,
                              "cannot seek_to_end while a ReadView is active");
     }
@@ -311,7 +362,7 @@ Status Tailer::seek_to_end() {
     if (!tail) {
         return tail.status();
     }
-    state_->cached_segment = tail.value().segment;
+    state_->reset_cached_pin(tail.value().segment);
     state_->current_segment_id = tail.value().segment_id;
     state_->current_offset = tail.value().offset;
     state_->next_sequence = tail.value().next_sequence;
@@ -326,7 +377,7 @@ Status Tailer::checkpoint() {
         return Status::Error(ErrorCode::Unsupported,
                              "checkpoint() is only supported for named subscriptions");
     }
-    if (state_->has_active_view) {
+    if (state_->has_active_view.load(std::memory_order_acquire)) {
         return Status::Error(ErrorCode::ActiveView,
                              "cannot checkpoint while a ReadView is active; process and advance() first");
     }

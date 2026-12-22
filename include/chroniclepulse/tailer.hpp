@@ -45,8 +45,8 @@ public:
 private:
     friend class Tailer;
 
-    std::shared_ptr<detail::SegmentPin> segment_pin_;
-    std::shared_ptr<detail::TailerState> tailer_state_;
+    detail::SegmentPin* segment_pin_ = nullptr;
+    detail::TailerState* tailer_state_ = nullptr;
     Sequence sequence_ = kInvalidSequence;
     SegmentId segment_id_ = kInvalidSegmentId;
     uint64_t next_offset_ = 0;
@@ -92,10 +92,10 @@ public:
 
 private:
     friend class Queue;
-    Tailer(std::shared_ptr<detail::QueueImpl> queue, std::shared_ptr<detail::TailerState> state);
+    Tailer(std::shared_ptr<detail::QueueImpl> queue, detail::TailerState* state) noexcept;
 
     std::shared_ptr<detail::QueueImpl> queue_;
-    std::shared_ptr<detail::TailerState> state_;
+    detail::TailerState* state_ = nullptr;
 };
 
 }  // namespace chroniclepulse
