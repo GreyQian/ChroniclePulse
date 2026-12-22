@@ -1,0 +1,271 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 632" width="1200" height="632" role="img" aria-label="ChroniclePulse P03 核心算法与微架构零争用流水线">
+  <defs>
+    <linearGradient id="hdrGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#070D19"/>
+      <stop offset="60%" stop-color="#0C182D"/>
+      <stop offset="100%" stop-color="#0F253E"/>
+    </linearGradient>
+    <linearGradient id="pulseBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#14B8A6"/>
+      <stop offset="50%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#818CF8"/>
+    </linearGradient>
+    <marker id="arrBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#3B82F6"/>
+    </marker>
+    <marker id="arrIndigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#4F46E5"/>
+    </marker>
+    <marker id="arrTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0D9488"/>
+    </marker>
+  </defs>
+
+  <!-- Outer Card -->
+  <rect x="1" y="1" width="1198" height="630" rx="16" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5"/>
+
+  <!-- Top Dark Header -->
+  <rect x="1" y="1" width="1198" height="86" rx="16" fill="url(#hdrGrad)"/>
+  <rect x="1" y="70" width="1198" height="17" fill="url(#hdrGrad)"/>
+  <rect x="1" y="84" width="1198" height="3" fill="url(#pulseBar)"/>
+
+  <text x="30" y="37" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="20.5" font-weight="700" fill="#FFFFFF">ChroniclePulse P03 核心算法与微架构零争用流水线</text>
+  <text x="30" y="63" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="12.0" fill="#94A3B8">Corsix 3 路并行 PCLMULQDQ 折叠 CRC32C · 扁平合并 Flat Combining + TTAS 锁 · 单 RFO 突发提交 · 零原子 BiasedPin · Intel WAITPKG 唤醒</text>
+
+  <g transform="translate(932, 18)">
+    <rect x="0" y="0" width="242" height="48" rx="10" fill="#0F263A" stroke="#14B8A6" stroke-opacity="0.7" stroke-width="1.2"/>
+    <circle cx="16" cy="17" r="4" fill="#22C55E"/>
+    <text x="27" y="21" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11.2" font-weight="700" fill="#5EEAD4">100% 兼容 spec-v1 磁盘协议</text>
+    <text x="16" y="38" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="10.5" fill="#CBD5E1">零外部依赖 · 6 矩阵 84/84 验证</text>
+  </g>
+
+  <!-- ==================== STAGE 1: OFF-LOCK PRE-COMPUTE ==================== -->
+  <g transform="translate(22, 102)">
+    <rect x="0" y="0" width="268" height="302" rx="12" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1.4"/>
+    <rect x="0" y="0" width="268" height="34" rx="12" fill="#EFF6FF"/>
+    <rect x="0" y="22" width="268" height="12" fill="#EFF6FF"/>
+    <text x="14" y="22" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="13" font-weight="700" fill="#1D4ED8">① 锁外并行预计算层</text>
+
+    <!-- Sub-box 1A: 3-Way PCLMULQDQ CRC32C -->
+    <rect x="12" y="44" width="244" height="124" rx="9" fill="#F8FAFC" stroke="#DBEAFE" stroke-width="1.2"/>
+    <text x="20" y="62" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">Corsix 3 路并行折叠 CRC32C</text>
+
+    <!-- 3 parallel lanes -->
+    <rect x="20" y="72" width="102" height="20" rx="4" fill="#DBEAFE" stroke="#93C5FD"/>
+    <text x="71" y="86" text-anchor="middle" font-family="'JetBrains Mono', 'Fira Code', 'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="9.8" font-weight="700" fill="#1E3A8A">Lane0 crc32_u64</text>
+    <rect x="20" y="96" width="102" height="20" rx="4" fill="#DBEAFE" stroke="#93C5FD"/>
+    <text x="71" y="110" text-anchor="middle" font-family="'JetBrains Mono', 'Fira Code', 'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="9.8" font-weight="700" fill="#1E3A8A">Lane1 crc32_u64</text>
+    <rect x="20" y="120" width="102" height="20" rx="4" fill="#DBEAFE" stroke="#93C5FD"/>
+    <text x="71" y="134" text-anchor="middle" font-family="'JetBrains Mono', 'Fira Code', 'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="9.8" font-weight="700" fill="#1E3A8A">Lane2 crc32_u64</text>
+
+    <!-- Converging lines to PCLMULQDQ -->
+    <path d="M 122 82 L 144 102 M 122 106 L 144 106 M 122 130 L 144 110" stroke="#2563EB" stroke-width="1.4" fill="none"/>
+    <rect x="145" y="76" width="101" height="60" rx="6" fill="#1E3A8A" stroke="#3B82F6"/>
+    <text x="195.5" y="96" text-anchor="middle" font-family="'JetBrains Mono', 'Fira Code', 'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="9.8" font-weight="700" fill="#93C5FD">PCLMULQDQ</text>
+    <text x="195.5" y="111" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="9.5" fill="#E2E8F0">无进位乘法折叠</text>
+    <text x="195.5" y="126" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10" font-weight="700" fill="#5EEAD4">&gt; 8 B/cycle</text>
+
+    <text x="20" y="157" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="10.2" fill="#475569">打破 3-cycle 依赖链 · 吞吐提升 ~3.1×</text>
+
+    <!-- Sub-box 1B: 4-Op Inline Header CRC -->
+    <rect x="12" y="176" width="244" height="54" rx="8" fill="#F8FAFC" stroke="#E2E8F0"/>
+    <rect x="12" y="186" width="3.5" height="34" rx="1.5" fill="#2563EB"/>
+    <text x="23" y="196" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11.3" font-weight="700" fill="#0F172A">4 指令内联 RecordHeader CRC</text>
+    <text x="23" y="216" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="10.2" fill="#475569">3×u64 + 1×u32 (~10 cycles，零函数调用)</text>
+
+    <!-- Sub-box 1C: cached_pid -->
+    <rect x="12" y="238" width="244" height="52" rx="8" fill="#F8FAFC" stroke="#E2E8F0"/>
+    <rect x="12" y="248" width="3.5" height="32" rx="1.5" fill="#0284C7"/>
+    <text x="23" y="258" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11.3" font-weight="700" fill="#0F172A">pthread_atfork 安全 PID 缓存</text>
+    <text x="23" y="277" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="10.2" fill="#475569">锁内 SYS_getpid 系统调用 25,003 → 0</text>
+  </g>
+
+  <!-- Arrow Stage 1 -> Stage 2 -->
+  <path d="M 290 253 L 312 253" stroke="#3B82F6" stroke-width="2.2" fill="none" marker-end="url(#arrBlue)"/>
+
+  <!-- ==================== STAGE 2: FLAT COMBINING & TTAS ==================== -->
+  <g transform="translate(316, 102)">
+    <rect x="0" y="0" width="272" height="302" rx="12" fill="#FFFFFF" stroke="#C7D2FE" stroke-width="1.4"/>
+    <rect x="0" y="0" width="272" height="34" rx="12" fill="#EEF2FF"/>
+    <rect x="0" y="22" width="272" height="12" fill="#EEF2FF"/>
+    <text x="14" y="22" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="13" font-weight="700" fill="#4338CA">② 扁平合并与 TTAS 仲裁</text>
+
+    <!-- Sub-box 2A: Flat Combining -->
+    <rect x="12" y="44" width="248" height="148" rx="9" fill="#F8FAFC" stroke="#E0E7FF" stroke-width="1.2"/>
+    <text x="20" y="62" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">同进程扁平合并 (Flat Combining)</text>
+
+    <rect x="20" y="72" width="114" height="24" rx="4" fill="#DCFCE7" stroke="#86EFAC"/>
+    <text x="77" y="88" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="10" font-weight="700" fill="#166534">Slot[0] P0 Combiner</text>
+    <rect x="20" y="100" width="114" height="22" rx="4" fill="#EEF2FF" stroke="#A5B4FC"/>
+    <text x="77" y="115" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="9.8" fill="#3730A3">Slot[1] P1 待合并</text>
+    <rect x="20" y="126" width="114" height="22" rx="4" fill="#EEF2FF" stroke="#A5B4FC"/>
+    <text x="77" y="141" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="9.8" fill="#3730A3">Slot[2] P2 待合并</text>
+
+    <path d="M 134 84 L 154 108 M 134 111 L 154 111 M 134 137 L 154 114" stroke="#4F46E5" stroke-width="1.4" fill="none"/>
+    <rect x="155" y="74" width="96" height="74" rx="6" fill="#312E81" stroke="#6366F1"/>
+    <text x="203" y="95" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="10.2" font-weight="700" fill="#E0E7FF">单次持锁批落盘</text>
+    <text x="203" y="113" text-anchor="middle" font-family="'JetBrains Mono', 'Fira Code', 'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="9.5" fill="#A5B4FC">Seq k..k+2</text>
+    <text x="203" y="132" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10" font-weight="700" fill="#86EFAC">4P4C +74.7%</text>
+
+    <text x="20" y="172" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="10.1" fill="#475569">消除同进程多线程锁交接 · 自动跨段滚动</text>
+    <text x="20" y="185" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="9.8" font-weight="700" fill="#4338CA">4P×1C 达 4.42M/s · 4P×4C 达 15.75M deliv/s</text>
+
+    <!-- Sub-box 2B: TTAS + Robust Mutex -->
+    <rect x="12" y="200" width="248" height="90" rx="8" fill="#F8FAFC" stroke="#E2E8F0"/>
+    <rect x="12" y="212" width="3.5" height="66" rx="1.5" fill="#4F46E5"/>
+    <text x="23" y="220" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11.3" font-weight="700" fill="#0F172A">跨进程 TTAS 自旋 + Robust Mutex</text>
+    <text x="23" y="240" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="10.2" fill="#475569">1) 只读观测 writer_pid==0 (MESI Shared)</text>
+    <text x="23" y="258" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="10.2" fill="#475569">2) 空闲才 trylock + EOWNERDEAD 恢复</text>
+    <text x="23" y="277" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="10" font-weight="700" fill="#1D4ED8">1P×1C IPC 6.13M/s · 1P×4C IPC 21.41M/s</text>
+  </g>
+
+  <!-- Arrow Stage 2 -> Stage 3 -->
+  <path d="M 588 253 L 610 253" stroke="#4F46E5" stroke-width="2.2" fill="none" marker-end="url(#arrIndigo)"/>
+
+  <!-- ==================== STAGE 3: SINGLE-RFO COMMIT & PREHEATER ==================== -->
+  <g transform="translate(614, 102)">
+    <rect x="0" y="0" width="280" height="302" rx="12" fill="#0B1528" stroke="#14B8A6" stroke-width="1.6"/>
+    <rect x="1" y="1" width="278" height="34" rx="11" fill="#0F2937"/>
+    <rect x="1" y="23" width="278" height="12" fill="#0F2937"/>
+    <text x="14" y="23" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="13" font-weight="700" fill="#5EEAD4">③ 单 RFO 提交突发与双预热</text>
+
+    <!-- Step 3A: Zero-Touch Header during Payload Write -->
+    <rect x="12" y="44" width="256" height="68" rx="8" fill="#111F36" stroke="#334155"/>
+    <text x="20" y="61" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="10.8" font-weight="700" fill="#E2E8F0">阶段 A · 槽头零触碰写载荷 + 防幽灵哨兵</text>
+    <rect x="20" y="70" width="76" height="28" rx="4" fill="#0F172A" stroke="#64748B" stroke-dasharray="3,2"/>
+    <text x="58" y="88" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="9.2" fill="#94A3B8">Hdr 保持 Shared</text>
+    <rect x="100" y="70" width="96" height="28" rx="4" fill="#0369A1" stroke="#38BDF8"/>
+    <text x="148" y="88" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="9.5" font-weight="700" fill="#F0F9FF">写 Payload+对齐零</text>
+    <rect x="200" y="70" width="60" height="28" rx="4" fill="#451A03" stroke="#F59E0B"/>
+    <text x="230" y="88" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="9.0" font-weight="700" fill="#FDE68A">下槽置空</text>
+
+    <!-- Step 3B: Single 32B RFO Burst -->
+    <rect x="12" y="120" width="256" height="84" rx="8" fill="#0F2937" stroke="#14B8A6" stroke-width="1.3"/>
+    <text x="20" y="138" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="10.8" font-weight="700" fill="#5EEAD4">阶段 B · 单次 32B 连续写突发 (3 RFO → 1 RFO)</text>
+    <rect x="20" y="147" width="44" height="28" rx="3.5" fill="#134E4A" stroke="#2DD4BF"/>
+    <text x="42" y="165" text-anchor="middle" font-family="'JetBrains Mono', 'Fira Code', 'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="9.2" fill="#CCFBF1">seq</text>
+    <rect x="67" y="147" width="44" height="28" rx="3.5" fill="#134E4A" stroke="#2DD4BF"/>
+    <text x="89" y="165" text-anchor="middle" font-family="'JetBrains Mono', 'Fira Code', 'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="9.2" fill="#CCFBF1">pcrc</text>
+    <rect x="114" y="147" width="44" height="28" rx="3.5" fill="#134E4A" stroke="#2DD4BF"/>
+    <text x="136" y="165" text-anchor="middle" font-family="'JetBrains Mono', 'Fira Code', 'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="9.2" fill="#CCFBF1">hcrc</text>
+    <rect x="161" y="147" width="34" height="28" rx="3.5" fill="#134E4A" stroke="#2DD4BF"/>
+    <text x="178" y="165" text-anchor="middle" font-family="'JetBrains Mono', 'Fira Code', 'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="9.2" fill="#CCFBF1">aux</text>
+    <rect x="198" y="147" width="62" height="28" rx="3.5" fill="#0D9488" stroke="#99F6E4" stroke-width="1.4"/>
+    <text x="229" y="165" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.5" font-weight="700" fill="#FFFFFF">release!</text>
+    <text x="20" y="193" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="9.8" fill="#94A3B8">移除冗余 MFENCE · 唯一原子提交点立即可见</text>
+
+    <!-- Step 3C: Elastic Dual-Lane Preheater -->
+    <rect x="12" y="212" width="256" height="78" rx="8" fill="#111C30" stroke="#38BDF8" stroke-opacity="0.7"/>
+    <text x="20" y="231" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="10.8" font-weight="700" fill="#7DD3FC">按需弹性双通道预热器 (Dual-Lane)</text>
+    <text x="20" y="250" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="9.9" fill="#CBD5E1">常规单段懒预热 · &gt;1.5 GiB/s 自动扩容双线程</text>
+    <text x="20" y="268" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="9.9" fill="#5EEAD4">优先绑定高编号核 (E-core) · 4 KiB 达 3.0 GiB/s</text>
+  </g>
+
+  <!-- Arrow Stage 3 -> Stage 4 -->
+  <path d="M 894 253 L 916 253" stroke="#0D9488" stroke-width="2.2" fill="none" marker-end="url(#arrTeal)"/>
+
+  <!-- ==================== STAGE 4: ZERO-ATOMIC READ & WAITPKG ==================== -->
+  <g transform="translate(920, 102)">
+    <rect x="0" y="0" width="258" height="302" rx="12" fill="#FFFFFF" stroke="#99F6E4" stroke-width="1.4"/>
+    <rect x="0" y="0" width="258" height="34" rx="12" fill="#F0FDFA"/>
+    <rect x="0" y="22" width="258" height="12" fill="#F0FDFA"/>
+    <text x="14" y="22" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="13" font-weight="700" fill="#0F766E">④ 零原子借用读与硬件唤醒</text>
+
+    <!-- Sub-box 4A: BiasedPin -->
+    <rect x="12" y="44" width="234" height="86" rx="8" fill="#F8FAFC" stroke="#CCFBF1" stroke-width="1.2"/>
+    <rect x="12" y="54" width="3.5" height="66" rx="1.5" fill="#0D9488"/>
+    <text x="22" y="62" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11.4" font-weight="700" fill="#0F172A">BiasedPin 零原子偏向引用计数</text>
+    <text x="22" y="81" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="10.1" font-weight="700" fill="#0F766E">同线程热路径：++local_borrows (0 LOCK)</text>
+    <text x="22" y="99" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="9.9" fill="#475569">消除每条 ReadView 4 次 LOCK XADD</text>
+    <text x="22" y="117" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="9.8" fill="#64748B">跨线程析构/移动自动回退 shared_refs</text>
+
+    <!-- Sub-box 4B: Intel WAITPKG -->
+    <rect x="12" y="138" width="234" height="88" rx="8" fill="#F8FAFC" stroke="#BAE6FD" stroke-width="1.2"/>
+    <rect x="12" y="148" width="3.5" height="68" rx="1.5" fill="#0284C7"/>
+    <text x="22" y="156" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11.4" font-weight="700" fill="#0F172A">Intel WAITPKG 亚微秒硬件唤醒</text>
+    <text x="22" y="175" font-family="'JetBrains Mono', 'Fira Code', 'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="9.6" font-weight="700" fill="#0369A1">_umonitor(&amp;slot) + _umwait(C0.2)</text>
+    <text x="22" y="193" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="9.9" fill="#475569">缓存行失效硬件直醒 · 绕过 EEVDF 毛刺</text>
+    <text x="22" y="212" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="9.9" font-weight="700" fill="#0F766E">唤醒 p99 1,323 → 105 µs (-92% · 省99%核)</text>
+
+    <!-- Sub-box 4C: Single-Writer Metrics & POD -->
+    <rect x="12" y="234" width="234" height="56" rx="8" fill="#F8FAFC" stroke="#E2E8F0"/>
+    <rect x="12" y="244" width="3.5" height="36" rx="1.5" fill="#16A34A"/>
+    <text x="22" y="253" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11.2" font-weight="700" fill="#0F172A">POD 读槽 + 32 路单写者指标条带</text>
+    <text x="22" y="274" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="10.0" font-weight="700" fill="#15803D">256 B 回放 44.76M/s (10.67 GiB/s, 2.4×)</text>
+  </g>
+
+  <!-- ==================== BOTTOM LEFT: CRITICAL PATH NANOSECOND BREAKDOWN ==================== -->
+  <g transform="translate(22, 418)">
+    <rect x="0" y="0" width="566" height="194" rx="12" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.4"/>
+    <text x="18" y="26" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="13.5" font-weight="700" fill="#0F172A">单条 64 B 消息热路径延迟拆解对比（1P×1C 实测中位数 p50）</text>
+    <text x="18" y="45" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="10.8" fill="#64748B">从进入 append() 到读者完成 CRC32C 校验拿到零拷贝 ReadView 的全链路耗时</text>
+
+    <!-- P02 Stacked Bar (Total 279 ns -> width 430 px => 1.54 px/ns) -->
+    <text x="18" y="75" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11.5" font-weight="700" fill="#475569">P02 基线</text>
+    <g transform="translate(88, 59)">
+      <rect x="0" y="0" width="105" height="24" rx="4" fill="#94A3B8"/>
+      <text x="52.5" y="16" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="9.6" font-weight="700" fill="#FFFFFF">getpid+锁 68ns</text>
+      <rect x="107" y="0" width="83" height="24" rx="4" fill="#64748B"/>
+      <text x="148.5" y="16" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="9.6" font-weight="700" fill="#FFFFFF">跨TU CRC 54ns</text>
+      <rect x="192" y="0" width="121" height="24" rx="4" fill="#F59E0B"/>
+      <text x="252.5" y="16" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="9.6" font-weight="700" fill="#FFFFFF">3-RFO+Fence 80ns</text>
+      <rect x="315" y="0" width="115" height="24" rx="4" fill="#FB7185"/>
+      <text x="372.5" y="16" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="9.6" font-weight="700" fill="#FFFFFF">4×LOCK读 77ns</text>
+      <text x="438" y="17" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="11.5" font-weight="700" fill="#475569">279 ns</text>
+    </g>
+
+    <!-- P03 Stacked Bar (Total 175 ns -> width 270 px) -->
+    <text x="18" y="116" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11.5" font-weight="700" fill="#0F766E">P03 迭代</text>
+    <g transform="translate(88, 100)">
+      <rect x="0" y="0" width="50" height="26" rx="4" fill="#2563EB"/>
+      <text x="25" y="17" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.5" font-weight="700" fill="#FFFFFF">32ns</text>
+      <rect x="52" y="0" width="44" height="26" rx="4" fill="#0284C7"/>
+      <text x="74" y="17" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.5" font-weight="700" fill="#FFFFFF">28ns</text>
+      <rect x="98" y="0" width="88" height="26" rx="4" fill="#0D9488"/>
+      <text x="142" y="17" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="9.5" font-weight="700" fill="#FFFFFF">1-RFO 57ns</text>
+      <rect x="188" y="0" width="88" height="26" rx="4" fill="#10B981"/>
+      <text x="232" y="17" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="9.5" font-weight="700" fill="#FFFFFF">0-LOCK 58ns</text>
+      <text x="284" y="18" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="12.5" font-weight="700" fill="#0F766E">175 ns E2E  (117 ns pub · -42%)</text>
+    </g>
+
+    <!-- Legend strip -->
+    <rect x="18" y="142" width="530" height="38" rx="8" fill="#F0FDFA" stroke="#CCFBF1"/>
+    <text x="283" y="165" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="10.8" font-weight="700" fill="#0F766E">单核最佳轮次：发布 p50 达 99 ns (突破百纳秒) · 端到端 p50 达 141 ns · 发布 p99.9 仅 210 ns</text>
+  </g>
+
+  <!-- ==================== BOTTOM RIGHT: V01-V04 DEEP VERIFICATION ==================== -->
+  <g transform="translate(604, 418)">
+    <rect x="0" y="0" width="574" height="194" rx="12" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.4"/>
+    <text x="18" y="26" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="13.5" font-weight="700" fill="#0F172A">V01–V04 深度形式化与混沌验证框架（本机 6 大矩阵 84/84 全部通过）</text>
+
+    <!-- 2x2 Verification Cards -->
+    <g transform="translate(16, 40)">
+      <rect x="0" y="0" width="264" height="48" rx="8" fill="#F8FAFC" stroke="#CBD5E1"/>
+      <rect x="0" y="8" width="3.5" height="32" rx="1.5" fill="#2563EB"/>
+      <text x="12" y="19" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11" font-weight="700" fill="#0F172A">V01 · 穷举差分 CRC 与磁盘字节 Fuzz</text>
+      <text x="12" y="37" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="9.8" fill="#475569">0..6000B×16 对齐差分 · 位翻转拦截 · fork 隔离</text>
+    </g>
+    <g transform="translate(292, 40)">
+      <rect x="0" y="0" width="266" height="48" rx="8" fill="#F8FAFC" stroke="#CBD5E1"/>
+      <rect x="0" y="8" width="3.5" height="32" rx="1.5" fill="#4F46E5"/>
+      <text x="12" y="19" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11" font-weight="700" fill="#0F172A">V02 · 13,200 步有状态参考模型 PBT</text>
+      <text x="12" y="37" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="9.8" fill="#475569">6 种子全 API 随机转移 vs ReferenceModel</text>
+    </g>
+    <g transform="translate(16, 96)">
+      <rect x="0" y="0" width="264" height="48" rx="8" fill="#F8FAFC" stroke="#CBD5E1"/>
+      <rect x="0" y="8" width="3.5" height="32" rx="1.5" fill="#0D9488"/>
+      <text x="12" y="19" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11" font-weight="700" fill="#0F172A">V03 · O(N log N) 严格实时线性化检验</text>
+      <text x="12" y="37" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="9.8" fill="#475569">6P 扁平合并实时偏序 · 跨线程 BiasedPin 零泄漏</text>
+    </g>
+    <g transform="translate(292, 96)">
+      <rect x="0" y="0" width="266" height="48" rx="8" fill="#F8FAFC" stroke="#CBD5E1"/>
+      <rect x="0" y="8" width="3.5" height="32" rx="1.5" fill="#E11D48"/>
+      <text x="12" y="19" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11" font-weight="700" fill="#0F172A">V04 · 多进程 8 波微秒级 SIGKILL 风暴</text>
+      <text x="12" y="37" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="9.8" fill="#475569">FC+IPC 混合强杀 0 丢失 · 纯软件原始磁盘审计</text>
+    </g>
+
+    <!-- 6-Matrix Green Strip -->
+    <rect x="16" y="152" width="542" height="30" rx="7" fill="#ECFDF5" stroke="#A7F3D0"/>
+    <text x="287" y="171" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.7" font-weight="700" fill="#047857">✓ C++20 (14/14) · ✓ C++23 (14/14) · ✓ ASan+UBSan · ✓ TSan (0 Races) · ✓ F05 Trimmed · ✓ Valgrind (0 Leaks)</text>
+  </g>
+</svg>
