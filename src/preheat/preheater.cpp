@@ -3,8 +3,11 @@
 #include "index/sparse_index.hpp"
 #include "storage/filesystem.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <fcntl.h>
+#include <pthread.h>
+#include <sched.h>
 #include <unistd.h>
 
 namespace chroniclepulse::detail {
@@ -151,6 +154,32 @@ Result<PreheatedCandidate> SegmentPreheater::prepare_candidate(SegmentId target_
 }
 
 void SegmentPreheater::worker_loop() {
+    // If the creator thread pinned itself to a single hot CPU core before opening the queue or
+    // creating an appender, Linux std::thread inherits that 1-CPU affinity mask. Unpin the
+    // background preheater onto other online CPUs so background fallocate/prefault never
+    // preempts the pinned producer hot thread.
+    {
+        cpu_set_t cur;
+        CPU_ZERO(&cur);
+        if (::pthread_getaffinity_np(::pthread_self(), sizeof(cpu_set_t), &cur) == 0 &&
+            CPU_COUNT(&cur) == 1) {
+            long ncpus = ::sysconf(_SC_NPROCESSORS_ONLN);
+            if (ncpus > 1) {
+                cpu_set_t bg;
+                CPU_ZERO(&bg);
+                const long max_cpus = std::min<long>(ncpus, CPU_SETSIZE);
+                for (long c = 0; c < max_cpus; ++c) {
+                    if (!CPU_ISSET(static_cast<size_t>(c), &cur)) {
+                        CPU_SET(static_cast<size_t>(c), &bg);
+                    }
+                }
+                if (CPU_COUNT(&bg) > 0) {
+                    (void)::pthread_setaffinity_np(::pthread_self(), sizeof(cpu_set_t), &bg);
+                }
+            }
+        }
+    }
+
     const double ratio = (config_.trigger_ratio > 0.0 && config_.trigger_ratio <= 1.0)
                              ? config_.trigger_ratio
                              : 0.70;

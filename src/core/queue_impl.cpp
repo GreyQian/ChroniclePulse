@@ -38,14 +38,26 @@ QueueImpl::~QueueImpl() {
     close();
 }
 
-void QueueImpl::close() noexcept {
-    bool expected = false;
-    if (!closed_.compare_exchange_strong(expected, true, std::memory_order_acq_rel)) {
+void QueueImpl::ensure_preheater_started() noexcept {
+    if (!preheater_) {
         return;
     }
-    if (preheater_) {
-        preheater_->stop();
-        preheater_.reset();
+    std::lock_guard<std::mutex> lk(preheater_mu_);
+    if (!closed_.load(std::memory_order_acquire)) {
+        preheater_->start();
+    }
+}
+
+void QueueImpl::close() noexcept {
+    {
+        std::lock_guard<std::mutex> lk(preheater_mu_);
+        bool expected = false;
+        if (!closed_.compare_exchange_strong(expected, true, std::memory_order_acq_rel)) {
+            return;
+        }
+        if (preheater_) {
+            preheater_->stop();
+        }
     }
     {
         std::unique_lock<std::shared_mutex> lk(seg_cache_mu_);
@@ -201,12 +213,12 @@ Result<std::shared_ptr<QueueImpl>> QueueImpl::open(const std::filesystem::path& 
 
     init_lock.unlock();
 
-    if (impl->config_.preheater.enabled) {
+    if (impl->config_.preheater.enabled && !impl->is_read_only()) {
         impl->preheater_ = std::make_unique<SegmentPreheater>(
             impl->segments_dir_, impl->indexes_dir_, impl->config_.segment_size,
             impl->config_.index_spacing, impl->config_.enable_sparse_index,
             impl->config_.preheater, &impl->control_);
-        impl->preheater_->start();
+        // Started lazily on first create_appender() so consumer-only processes incur zero overhead.
     }
 
     return impl;
@@ -968,6 +980,7 @@ Result<Appender> Queue::create_appender() {
         return Status::Error(ErrorCode::PermissionDenied,
                              "cannot create appender on read-only queue");
     }
+    impl_->ensure_preheater_started();
     return Appender(impl_);
 }
 

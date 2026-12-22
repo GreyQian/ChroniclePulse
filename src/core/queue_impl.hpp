@@ -121,6 +121,7 @@ public:
     [[nodiscard]] Status rebuild_index(SegmentId segment_id);
     [[nodiscard]] Status rebuild_all_indexes();
 
+    void ensure_preheater_started() noexcept;
     void close() noexcept;
 
 private:
@@ -142,6 +143,7 @@ private:
     FlockGuard alive_lock_;
     ControlBlockHandle control_;
     MetricsCounters metrics_;
+    std::mutex preheater_mu_;
     std::unique_ptr<SegmentPreheater> preheater_;
 
     mutable std::shared_mutex seg_cache_mu_;
