@@ -52,11 +52,13 @@ void SegmentPreheater::stop() noexcept {
     bool expected = true;
     if (running_.compare_exchange_strong(expected, false, std::memory_order_acq_rel)) {
         cv_.notify_all();
+        cv_ready_.notify_all();
         if (worker_.joinable()) {
             worker_.join();
         }
     }
     std::lock_guard<std::mutex> lk(mu_);
+    preparing_ = false;
     if (ready_.has_value()) {
         ready_->mapping.reset();
         ::unlink(ready_->temp_path.c_str());
@@ -74,8 +76,16 @@ void SegmentPreheater::notify_hint() noexcept {
 
 std::optional<PreheatedCandidate> SegmentPreheater::try_claim(
     SegmentId expected_next_seg_id) noexcept {
-    std::unique_lock<std::mutex> lk(mu_, std::try_to_lock);
-    if (!lk.owns_lock() || !ready_.has_value()) {
+    std::unique_lock<std::mutex> lk(mu_);
+    if (!ready_.has_value() && preparing_ && running_.load(std::memory_order_acquire)) {
+        // Background worker is ALREADY mid-fallocate/prefault for the next segment!
+        // Waiting a few ms for the in-flight candidate avoids competing foreground+background
+        // 64 MiB allocations and eliminates 16,384 foreground minor page faults at >2.5 GiB/s.
+        cv_ready_.wait_for(lk, std::chrono::milliseconds(20), [&]() {
+            return ready_.has_value() || !preparing_ || !running_.load(std::memory_order_acquire);
+        });
+    }
+    if (!ready_.has_value()) {
         return std::nullopt;
     }
     if (ready_->target_segment_id > expected_next_seg_id) {
@@ -205,8 +215,13 @@ void SegmentPreheater::worker_loop() {
         {
             std::unique_lock<std::mutex> lk(mu_);
             if (!ready_.has_value()) {
-                if (tail_off >= trigger_offset || trigger_offset <= kSegmentHeaderSize) {
+                // Respect trigger_offset on segment 0 so tiny single-segment queues never waste
+                // disk/RAM on an unused candidate; once the stream has rolled (active_seg >= 1),
+                // start preheating active_seg + 1 immediately at 0% after claim!
+                if (active_seg >= 1 || tail_off >= trigger_offset ||
+                    trigger_offset <= kSegmentHeaderSize) {
                     need_prepare = true;
+                    preparing_ = true;
                 }
             }
             if (!need_prepare) {
@@ -219,19 +234,25 @@ void SegmentPreheater::worker_loop() {
 
         auto cand_res = prepare_candidate(active_seg + 1);
         if (cand_res.ok()) {
-            std::lock_guard<std::mutex> lk(mu_);
-            if (!ready_.has_value() && running_.load(std::memory_order_acquire)) {
-                ready_ = std::move(cand_res.value());
-            } else {
-                cand_res.value().mapping.reset();
-                ::unlink(cand_res.value().temp_path.c_str());
-                if (!cand_res.value().idx_temp_path.empty()) {
-                    cand_res.value().idx_mapping.reset();
-                    ::unlink(cand_res.value().idx_temp_path.c_str());
+            {
+                std::lock_guard<std::mutex> lk(mu_);
+                preparing_ = false;
+                if (!ready_.has_value() && running_.load(std::memory_order_acquire)) {
+                    ready_ = std::move(cand_res.value());
+                } else {
+                    cand_res.value().mapping.reset();
+                    ::unlink(cand_res.value().temp_path.c_str());
+                    if (!cand_res.value().idx_temp_path.empty()) {
+                        cand_res.value().idx_mapping.reset();
+                        ::unlink(cand_res.value().idx_temp_path.c_str());
+                    }
                 }
             }
+            cv_ready_.notify_all();
         } else {
             std::unique_lock<std::mutex> lk(mu_);
+            preparing_ = false;
+            cv_ready_.notify_all();
             cv_.wait_for(lk, std::chrono::milliseconds(10), [&]() {
                 return !running_.load(std::memory_order_acquire);
             });

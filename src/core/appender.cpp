@@ -5,6 +5,10 @@
 
 #include <array>
 
+#if defined(__x86_64__) || defined(_M_X64)
+#include <immintrin.h>
+#endif
+
 namespace chroniclepulse {
 
 WriteReservation::WriteReservation(WriteReservation&& other) noexcept
@@ -205,11 +209,119 @@ Result<Sequence> Appender::append(ByteSpan payload) {
     const uint32_t precomputed_crc =
         use_crc ? detail::crc32c(payload.data(), payload.size()) : 0U;
 
+#if !CHRONICLEPULSE_ENABLE_FAULT_INJECTION
+    const bool use_fc = (state_->fc_slot < detail::QueueImpl::kMaxFcSlots) &&
+                        (queue_->active_appenders() > 1U) &&
+                        (queue_->config().sync_mode == SyncMode::None);
+    bool pre_locked = false;
+
+    auto finish_combined_peer = [&](Sequence committed_seq,
+                                    SegmentId seg_id,
+                                    uint64_t rec_off) -> Sequence {
+        if (!state_->cached_segment || state_->cached_segment->segment_id() != seg_id) {
+            auto seg_res = queue_->get_or_open_segment(seg_id, true);
+            if (seg_res.ok()) {
+                state_->cached_segment = seg_res.value();
+            }
+        }
+        if (state_->cached_segment && state_->cached_segment->segment_id() == seg_id) {
+            queue_->maybe_record_index_anchor_cached(
+                *state_->cached_segment, committed_seq, rec_off,
+                state_->cached_index, state_->cached_index_seg_id);
+        }
+        state_->last_appended = committed_seq;
+        queue_->metrics().inc_append_success(ws, payload.size());
+        return committed_seq;
+    };
+
+    if (use_fc) {
+        auto try_st = queue_->try_acquire_write_lock_and_recover(pre_locked);
+        if (!try_st.ok()) [[unlikely]] {
+            queue_->metrics().inc_append_errors(ws);
+            return try_st;
+        }
+        if (!pre_locked) {
+            // Another writer holds write_mutex: publish request to our private Flat Combining slot!
+            auto& my_slot = queue_->fc_slot(state_->fc_slot);
+            my_slot.payload_data = payload.data();
+            my_slot.payload_len = payload.size();
+            my_slot.precomputed_crc = precomputed_crc;
+            my_slot.state.store(static_cast<uint32_t>(detail::FcSlotState::Pending),
+                                std::memory_order_release);
+
+            for (int spin = 0; spin < 256; ++spin) {
+                const uint32_t st = my_slot.state.load(std::memory_order_acquire);
+                if (st == static_cast<uint32_t>(detail::FcSlotState::Done)) [[likely]] {
+                    const Sequence cseq = my_slot.result_seq;
+                    const SegmentId cseg = my_slot.result_seg_id;
+                    const uint64_t coff = my_slot.result_offset;
+                    my_slot.state.store(static_cast<uint32_t>(detail::FcSlotState::Idle),
+                                        std::memory_order_relaxed);
+                    return finish_combined_peer(cseq, cseg, coff);
+                }
+                if (st == static_cast<uint32_t>(detail::FcSlotState::Fallback)) [[unlikely]] {
+                    my_slot.state.store(static_cast<uint32_t>(detail::FcSlotState::Idle),
+                                        std::memory_order_relaxed);
+                    break;
+                }
+                if (st == static_cast<uint32_t>(detail::FcSlotState::Pending) &&
+                    !queue_->control().is_lock_busy_hint()) {
+                    uint32_t expected = static_cast<uint32_t>(detail::FcSlotState::Pending);
+                    if (my_slot.state.compare_exchange_strong(
+                            expected, static_cast<uint32_t>(detail::FcSlotState::Idle),
+                            std::memory_order_acq_rel, std::memory_order_acquire)) {
+                        auto retry_st = queue_->try_acquire_write_lock_and_recover(pre_locked);
+                        if (!retry_st.ok()) [[unlikely]] {
+                            queue_->metrics().inc_append_errors(ws);
+                            return retry_st;
+                        }
+                        break;
+                    }
+                    continue;
+                }
+#if defined(__x86_64__) || defined(_M_X64)
+                _mm_pause();
+#endif
+            }
+
+            // Ensure our Pending request is withdrawn or awaited before leaving stack frame!
+            uint32_t cur_st = my_slot.state.load(std::memory_order_acquire);
+            if (cur_st != static_cast<uint32_t>(detail::FcSlotState::Idle)) {
+                uint32_t expected = static_cast<uint32_t>(detail::FcSlotState::Pending);
+                if (!my_slot.state.compare_exchange_strong(
+                        expected, static_cast<uint32_t>(detail::FcSlotState::Idle),
+                        std::memory_order_acq_rel, std::memory_order_acquire)) {
+                    while ((expected = my_slot.state.load(std::memory_order_acquire)) ==
+                           static_cast<uint32_t>(detail::FcSlotState::Claimed)) {
+#if defined(__x86_64__) || defined(_M_X64)
+                        _mm_pause();
+#endif
+                    }
+                    my_slot.state.store(static_cast<uint32_t>(detail::FcSlotState::Idle),
+                                        std::memory_order_relaxed);
+                    if (expected == static_cast<uint32_t>(detail::FcSlotState::Done)) {
+                        return finish_combined_peer(my_slot.result_seq, my_slot.result_seg_id,
+                                                    my_slot.result_offset);
+                    }
+                }
+            }
+        }
+    }
+
+    if (!pre_locked) {
+        auto lock_st = queue_->acquire_write_lock_and_recover();
+        if (!lock_st.ok()) [[unlikely]] {
+            queue_->metrics().inc_append_errors(ws);
+            return lock_st;
+        }
+    }
+#else
     auto lock_st = queue_->acquire_write_lock_and_recover();
     if (!lock_st.ok()) [[unlikely]] {
         queue_->metrics().inc_append_errors(ws);
         return lock_st;
     }
+#endif
 
     bool lock_held = true;
     auto unlock_if_held = [&]() noexcept {
@@ -255,6 +367,99 @@ Result<Sequence> Appender::append(ByteSpan payload) {
     const Sequence committed_seq = tail.next_sequence;
     const uint64_t next_offset = next_off_res.value();
 
+#if !CHRONICLEPULSE_ENABLE_FAULT_INJECTION
+    if (use_fc) {
+        // Combiner Sweep: commit any waiting in-process peer records directly in our hot L1 cache,
+        // update control.shm tail hints ONCE, release write_mutex ONCE, THEN signal Done to peers!
+        uint64_t cur_off = next_offset;
+        Sequence cur_seq = committed_seq + 1;
+        uint64_t prev_off = tail.offset;
+        const auto checksum_mode = queue_->config().checksum_mode;
+        const uint32_t bound = queue_->fc_slot_bound();
+        std::array<uint32_t, detail::QueueImpl::kMaxFcSlots> completed_peers{};
+        size_t completed_count = 0;
+
+        for (int pass = 0; pass < 2; ++pass) {
+            bool any_in_pass = false;
+            for (uint32_t s = 0; s < bound; ++s) {
+                if (s == state_->fc_slot) {
+                    continue;
+                }
+                auto& peer = queue_->fc_slot(s);
+                if (peer.state.load(std::memory_order_acquire) !=
+                    static_cast<uint32_t>(detail::FcSlotState::Pending)) {
+                    continue;
+                }
+                uint32_t expected = static_cast<uint32_t>(detail::FcSlotState::Pending);
+                if (!peer.state.compare_exchange_strong(
+                        expected, static_cast<uint32_t>(detail::FcSlotState::Claimed),
+                        std::memory_order_acq_rel, std::memory_order_relaxed)) {
+                    continue;
+                }
+
+                if (cur_seq == kInvalidSequence ||
+                    !tail.segment->can_fit_record(cur_off, peer.payload_len)) [[unlikely]] {
+                    peer.state.store(static_cast<uint32_t>(detail::FcSlotState::Fallback),
+                                     std::memory_order_release);
+                    continue;
+                }
+
+                auto peer_next = tail.segment->write_and_commit(
+                    cur_off, cur_seq, ByteSpan(peer.payload_data, peer.payload_len),
+                    checksum_mode, peer.precomputed_crc, use_crc);
+                if (!peer_next) [[unlikely]] {
+                    tail.segment->abort_write(cur_off);
+                    peer.state.store(static_cast<uint32_t>(detail::FcSlotState::Fallback),
+                                     std::memory_order_release);
+                    continue;
+                }
+
+                peer.result_seq = cur_seq;
+                peer.result_seg_id = tail.segment_id;
+                peer.result_offset = cur_off;
+                if (completed_count < completed_peers.size()) {
+                    completed_peers[completed_count++] = s;
+                } else {
+                    // Safety valve if >16 peers across 2 passes: store hints before waking early peer.
+                    queue_->control().store_tail_hints(tail.segment_id, peer_next.value(),
+                                                       cur_seq + 1, cur_off);
+                    peer.state.store(static_cast<uint32_t>(detail::FcSlotState::Done),
+                                     std::memory_order_release);
+                }
+
+                prev_off = cur_off;
+                cur_off = peer_next.value();
+                cur_seq += 1;
+                any_in_pass = true;
+            }
+            if (!any_in_pass) {
+                break;
+            }
+        }
+
+        queue_->control().store_tail_hints(tail.segment_id, cur_off, cur_seq, prev_off);
+        if (tail.segment_id == 0) {
+            queue_->maybe_wake_preheater_on_seg0(cur_off);
+        }
+        unlock_if_held();
+
+        for (size_t i = 0; i < completed_count; ++i) {
+            queue_->fc_slot(completed_peers[i])
+                .state.store(static_cast<uint32_t>(detail::FcSlotState::Done),
+                             std::memory_order_release);
+        }
+        queue_->control().notify_waiters_if_needed(/*after_seq_cst_unlock=*/true);
+
+        queue_->maybe_record_index_anchor_cached(
+            *tail.segment, committed_seq, tail.offset,
+            state_->cached_index, state_->cached_index_seg_id);
+        state_->last_appended = committed_seq;
+        state_->cached_segment = tail.segment;
+        queue_->metrics().inc_append_success(ws, payload.size());
+        return committed_seq;
+    }
+#endif
+
     // Post-commit pause point (record is ALREADY visible to readers!)
     {
         auto fp = fault::trigger_fault_point(fault::FaultPoint::WriteAfterCommitBeforeHint);
@@ -266,6 +471,9 @@ Result<Sequence> Appender::append(ByteSpan payload) {
 
     queue_->control().store_tail_hints(tail.segment_id, next_offset,
                                        committed_seq + 1, tail.offset);
+    if (tail.segment_id == 0) {
+        queue_->maybe_wake_preheater_on_seg0(next_offset);
+    }
 
     if (tail.segment_id > 0 && tail.offset == kSegmentHeaderSize) [[unlikely]] {
         auto fp = fault::trigger_fault_point(fault::FaultPoint::RollAfterFirstRecordInNewSeg);

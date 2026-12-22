@@ -120,9 +120,32 @@ struct SegmentPin : BiasedRefBase<SegmentPin> {
         : BiasedRefBase<SegmentPin>(owner_tok), segment(std::move(seg)) {}
 };
 
+// Per-Appender publication slot for linearizable in-process Flat Combining under multi-producer contention.
+enum class FcSlotState : uint32_t {
+    Idle = 0,
+    Pending = 1,
+    Claimed = 2,
+    Done = 3,
+    Fallback = 4,
+};
+
+struct alignas(kCacheLineSize) FcSlot {
+    std::atomic<bool> claimed{false};
+    std::atomic<uint32_t> state{static_cast<uint32_t>(FcSlotState::Idle)};
+    const std::byte* payload_data = nullptr;
+    size_t payload_len = 0;
+    uint32_t precomputed_crc = 0;
+    Sequence result_seq = kInvalidSequence;
+    SegmentId result_seg_id = 0;
+    uint64_t result_offset = 0;
+};
+
 struct AppenderState {
+    static constexpr size_t kNoFcSlot = static_cast<size_t>(-1);
+
     QueueImpl* metrics_owner = nullptr;
     size_t metrics_stripe = 0;
+    size_t fc_slot = kNoFcSlot;
     bool has_active_reservation = false;
     std::optional<Sequence> last_appended;
     std::shared_ptr<Segment> cached_segment;
@@ -215,7 +238,28 @@ public:
     // On failure (e.g. CorruptedData), lock is unlocked (marked ENOTRECOVERABLE if recovery failed)
     // and error status is returned.
     [[nodiscard]] Status acquire_write_lock_and_recover();
+    [[nodiscard]] Status try_acquire_write_lock_and_recover(bool& out_acquired);
     void release_write_lock() noexcept;
+
+    // Flat Combining registration & slot accessors
+    static constexpr size_t kMaxFcSlots = 16;
+    [[nodiscard]] size_t acquire_fc_slot() noexcept;
+    void release_fc_slot(size_t slot_idx) noexcept;
+    [[nodiscard]] uint32_t active_appenders() const noexcept {
+        return active_appenders_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] uint32_t fc_slot_bound() const noexcept {
+        return fc_slot_bound_.load(std::memory_order_acquire);
+    }
+    [[nodiscard]] FcSlot& fc_slot(size_t idx) noexcept { return fc_slots_[idx]; }
+
+    void maybe_wake_preheater_on_seg0(uint64_t next_offset) noexcept {
+        if (preheater_ && !seg0_preheat_notified_.load(std::memory_order_relaxed) &&
+            next_offset >= preheat_trigger_offset_) [[unlikely]] {
+            seg0_preheat_notified_.store(true, std::memory_order_relaxed);
+            preheater_->notify_hint();
+        }
+    }
 
     // Must be called while holding write_mutex! Returns current verified tail location,
     // using appender's thread-local cached_segment on hot path (zero shared_mutex lookup).
@@ -258,6 +302,12 @@ private:
     MetricsCounters metrics_;
     std::mutex preheater_mu_;
     std::unique_ptr<SegmentPreheater> preheater_;
+    uint64_t preheat_trigger_offset_ = std::numeric_limits<uint64_t>::max();
+    std::atomic<bool> seg0_preheat_notified_{false};
+
+    std::atomic<uint32_t> active_appenders_{0};
+    std::atomic<uint32_t> fc_slot_bound_{0};
+    std::array<FcSlot, kMaxFcSlots> fc_slots_{};
 
     mutable std::shared_mutex seg_cache_mu_;
     std::unordered_map<SegmentId, std::shared_ptr<Segment>> seg_cache_;

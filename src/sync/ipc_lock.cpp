@@ -233,6 +233,40 @@ Status ControlBlockHandle::lock_write(bool& out_owner_dead) {
     return Status::Error(ErrorCode::IoError, "pthread_mutex_lock failed", rc);
 }
 
+Status ControlBlockHandle::try_lock_write(bool& out_acquired, bool& out_owner_dead) {
+    out_acquired = false;
+    out_owner_dead = false;
+    ControlBlock* cb = mutable_block();
+    if (cb == nullptr) [[unlikely]] {
+        return Status::Error(ErrorCode::PermissionDenied, "control block is read-only");
+    }
+    if (std::atomic_ref<uint32_t>(cb->lock_busy).load(std::memory_order_relaxed) != 0U) {
+        return Status::Ok();
+    }
+    int rc = ::pthread_mutex_trylock(&cb->write_mutex);
+    if (rc == EBUSY) {
+        return Status::Ok();
+    }
+    if (rc == 0) [[likely]] {
+        std::atomic_ref<uint32_t>(cb->lock_busy).store(1U, std::memory_order_relaxed);
+        cb->last_owner_pid = cached_pid();
+        out_acquired = true;
+        return Status::Ok();
+    }
+    if (rc == EOWNERDEAD) {
+        out_owner_dead = true;
+        std::atomic_ref<uint32_t>(cb->lock_busy).store(1U, std::memory_order_relaxed);
+        cb->last_owner_pid = cached_pid();
+        out_acquired = true;
+        return Status::Ok();
+    }
+    if (rc == ENOTRECOVERABLE) {
+        return Status::Error(ErrorCode::LockUnrecoverable,
+                             "write_mutex is ENOTRECOVERABLE (previous recovery failed)", rc);
+    }
+    return Status::Error(ErrorCode::IoError, "pthread_mutex_trylock failed", rc);
+}
+
 Status ControlBlockHandle::mark_consistent() {
     ControlBlock* cb = mutable_block();
     if (cb == nullptr) {

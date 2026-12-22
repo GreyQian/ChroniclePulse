@@ -65,6 +65,7 @@ public:
     // Sets out_owner_dead = true if pthread_mutex_lock returned EOWNERDEAD (caller holds lock
     // and MUST repair tail and call mark_consistent(), or leave inconsistent & unlock).
     [[nodiscard]] Status lock_write(bool& out_owner_dead);
+    [[nodiscard]] Status try_lock_write(bool& out_acquired, bool& out_owner_dead);
     [[nodiscard]] Status mark_consistent();
     void unlock_write() noexcept;
 

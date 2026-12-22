@@ -271,14 +271,23 @@ Result<uint64_t> Segment::write_and_commit(uint64_t offset,
     uint64_t next_offset = offset + total_size;
     RecordHeader* hdr = mutable_header_at(offset);
 
-    // 1. Mark slot as Writing (invisible to readers).
+    const bool use_crc = (checksum_mode == ChecksumMode::Crc32c);
+    const uint8_t flags = use_crc ? kRecordFlagHasCrc32c : 0U;
+    const uint32_t payload_crc =
+        use_crc ? (has_precomputed_crc ? precomputed_crc : crc32c(payload.data(), payload.size()))
+                : 0U;
+    const uint64_t committed_word =
+        make_state_word(RecordState::Committed, flags, payload.size());
+    const uint32_t header_crc = compute_record_header_crc(committed_word, sequence, payload_crc, 0);
+
+#if CHRONICLEPULSE_ENABLE_FAULT_INJECTION
+    // 1. Mark slot as Writing (invisible to readers; exercises X01-a fault pause hooks).
     store_state_relaxed(offset, make_state_word(RecordState::Writing, 0, 0));
     CP_FAULT_POINT(WriteStart);
 
     // 2. Write payload (split mid-way when fault injection is enabled for X01-a testing).
     uint8_t* dst = mapping_.mutable_data() + offset + kRecordHeaderSize;
-    if (!payload.empty()) [[likely]] {
-#if CHRONICLEPULSE_ENABLE_FAULT_INJECTION
+    if (!payload.empty()) {
         size_t half = payload.size() / 2;
         if (half > 0) {
             std::memcpy(dst, payload.data(), half);
@@ -290,29 +299,13 @@ Result<uint64_t> Segment::write_and_commit(uint64_t offset,
         if (padded_len > payload.size()) {
             std::memset(dst + payload.size(), 0, static_cast<size_t>(padded_len - payload.size()));
         }
-#else
-        if (padded_len > payload.size()) {
-            // Single 64-bit zero store clears trailing 1..7 padding bytes before payload copy!
-            const uint64_t zero64 = 0ULL;
-            std::memcpy(dst + padded_len - sizeof(uint64_t), &zero64, sizeof(uint64_t));
-        }
-        std::memcpy(dst, payload.data(), payload.size());
-#endif
     }
 
     // 3. Populate non-state header fields.
-    const bool use_crc = (checksum_mode == ChecksumMode::Crc32c);
-    const uint8_t flags = use_crc ? kRecordFlagHasCrc32c : 0U;
-    const uint32_t payload_crc =
-        use_crc ? (has_precomputed_crc ? precomputed_crc : crc32c(payload.data(), payload.size()))
-                : 0U;
-    const uint64_t committed_word =
-        make_state_word(RecordState::Committed, flags, payload.size());
-
     hdr->sequence = sequence;
     hdr->payload_crc32c = payload_crc;
     hdr->aux = 0;
-    hdr->header_crc32c = compute_record_header_crc(committed_word, sequence, payload_crc, 0);
+    hdr->header_crc32c = header_crc;
 
     // 4. ANTI-GHOST SENTINEL (X01-b): clear next slot's 8-byte state_word to Empty BEFORE releasing
     //    current slot as Committed. Guaranteed safe because can_fit_record reserved kSealReserveSize.
@@ -322,6 +315,29 @@ Result<uint64_t> Segment::write_and_commit(uint64_t offset,
 
     // 5. UNIQUE ATOMIC COMMIT POINT: release-store Committed state_word.
     store_state_release(offset, committed_word);
+#else
+    // Production single-RFO commit burst:
+    // Keep `[offset, offset + 32)` untouched (state_word == Empty, MESI Shared across spinning
+    // readers) while writing payload bytes and next_offset anti-ghost sentinel, then write all
+    // 32 bytes of RecordHeader + release state_word in one contiguous 5-store burst (1 RFO instead of 3).
+    uint8_t* dst = mapping_.mutable_data() + offset + kRecordHeaderSize;
+    if (!payload.empty()) [[likely]] {
+        if (padded_len > payload.size()) {
+            const uint64_t zero64 = 0ULL;
+            std::memcpy(dst + padded_len - sizeof(uint64_t), &zero64, sizeof(uint64_t));
+        }
+        std::memcpy(dst, payload.data(), payload.size());
+    }
+
+    // Clear next slot's 8-byte state_word to Empty BEFORE touching/releasing current RecordHeader (X01-b).
+    store_state_relaxed(next_offset, make_state_word(RecordState::Empty, 0, 0));
+
+    hdr->sequence = sequence;
+    hdr->payload_crc32c = payload_crc;
+    hdr->header_crc32c = header_crc;
+    hdr->aux = 0;
+    store_state_release(offset, committed_word);
+#endif
 
     return next_offset;
 }

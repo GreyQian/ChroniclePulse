@@ -61,6 +61,8 @@ private:
 
     std::mutex mu_;
     std::condition_variable cv_;
+    std::condition_variable cv_ready_;
+    bool preparing_ = false;
     std::optional<PreheatedCandidate> ready_;
 };
 

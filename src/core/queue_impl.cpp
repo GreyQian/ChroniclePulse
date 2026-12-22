@@ -40,12 +40,44 @@ QueueImpl::~QueueImpl() {
 
 AppenderState::AppenderState(QueueImpl* owner) noexcept
     : metrics_owner(owner),
-      metrics_stripe(owner ? owner->metrics().acquire_writer_stripe() : 0) {}
+      metrics_stripe(owner ? owner->metrics().acquire_writer_stripe() : 0),
+      fc_slot(owner ? owner->acquire_fc_slot() : kNoFcSlot) {}
 
 AppenderState::~AppenderState() {
     if (metrics_owner != nullptr) {
+        metrics_owner->release_fc_slot(fc_slot);
         metrics_owner->metrics().release_writer_stripe(metrics_stripe);
     }
+}
+
+size_t QueueImpl::acquire_fc_slot() noexcept {
+    active_appenders_.fetch_add(1, std::memory_order_relaxed);
+    for (size_t i = 0; i < kMaxFcSlots; ++i) {
+        bool expected = false;
+        if (fc_slots_[i].claimed.compare_exchange_strong(
+                expected, true, std::memory_order_acq_rel, std::memory_order_relaxed)) {
+            fc_slots_[i].state.store(static_cast<uint32_t>(FcSlotState::Idle),
+                                     std::memory_order_relaxed);
+            uint32_t prev_bound = fc_slot_bound_.load(std::memory_order_relaxed);
+            const uint32_t need_bound = static_cast<uint32_t>(i + 1);
+            while (need_bound > prev_bound &&
+                   !fc_slot_bound_.compare_exchange_weak(
+                       prev_bound, need_bound, std::memory_order_release,
+                       std::memory_order_relaxed)) {
+            }
+            return i;
+        }
+    }
+    return AppenderState::kNoFcSlot;
+}
+
+void QueueImpl::release_fc_slot(size_t slot_idx) noexcept {
+    if (slot_idx < kMaxFcSlots) {
+        fc_slots_[slot_idx].state.store(static_cast<uint32_t>(FcSlotState::Idle),
+                                        std::memory_order_relaxed);
+        fc_slots_[slot_idx].claimed.store(false, std::memory_order_release);
+    }
+    active_appenders_.fetch_sub(1, std::memory_order_relaxed);
 }
 
 TailerState::TailerState(QueueImpl* owner) noexcept
@@ -239,6 +271,13 @@ Result<std::shared_ptr<QueueImpl>> QueueImpl::open(const std::filesystem::path& 
     init_lock.unlock();
 
     if (impl->config_.preheater.enabled && !impl->is_read_only()) {
+        const double ratio =
+            (impl->config_.preheater.trigger_ratio > 0.0 &&
+             impl->config_.preheater.trigger_ratio <= 1.0)
+                ? impl->config_.preheater.trigger_ratio
+                : 0.70;
+        impl->preheat_trigger_offset_ =
+            static_cast<uint64_t>(static_cast<double>(impl->config_.segment_size) * ratio);
         impl->preheater_ = std::make_unique<SegmentPreheater>(
             impl->segments_dir_, impl->indexes_dir_, impl->config_.segment_size,
             impl->config_.index_spacing, impl->config_.enable_sparse_index,
@@ -620,6 +659,37 @@ Status QueueImpl::acquire_write_lock_and_recover() {
     }
     if (control_.is_corrupted()) {
         control_.unlock_write();
+        return Status::Error(ErrorCode::CorruptedData,
+                             "queue is marked corrupted; writes disabled");
+    }
+    return Status::Ok();
+}
+
+Status QueueImpl::try_acquire_write_lock_and_recover(bool& out_acquired) {
+    out_acquired = false;
+    if (is_read_only()) [[unlikely]] {
+        return Status::Error(ErrorCode::PermissionDenied, "queue is read-only");
+    }
+    if (control_.is_corrupted()) [[unlikely]] {
+        return Status::Error(ErrorCode::CorruptedData,
+                             "queue is marked corrupted; writes disabled");
+    }
+    bool owner_dead = false;
+    auto st = control_.try_lock_write(out_acquired, owner_dead);
+    if (!st.ok() || !out_acquired) {
+        return st;
+    }
+    if (owner_dead) [[unlikely]] {
+        auto rec = recover_tail_after_owner_dead_locked();
+        if (!rec.ok()) {
+            control_.unlock_write();
+            out_acquired = false;
+            return rec;
+        }
+    }
+    if (control_.is_corrupted()) [[unlikely]] {
+        control_.unlock_write();
+        out_acquired = false;
         return Status::Error(ErrorCode::CorruptedData,
                              "queue is marked corrupted; writes disabled");
     }
