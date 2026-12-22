@@ -9,7 +9,7 @@
 ![并发模型 MPMC 广播](https://img.shields.io/badge/model-MPMC%20broadcast-087F78?style=flat-square)
 ![当前阶段 设计](https://img.shields.io/badge/status-design-D97706?style=flat-square)
 
-[上游 API 分析](docs/chronicle-queue.md) · [设计提案](docs/design.md) · [Agent 开发计划](docs/plan.md) · [验收指南](docs/acceptance.md) · [对比实验](docs/comparison.md)
+[上游 API 分析](docs/chronicle-queue.md) · [设计提案](docs/design.md) · [Agent 开发计划](docs/plan.md) · [开发 Prompt](docs/agent-prompts.md) · [验收指南](docs/acceptance.md) · [对比实验](docs/comparison.md)
 
 </div>
 
@@ -55,7 +55,7 @@ flowchart LR
 | 读者 | 建议路径 |
 | --- | --- |
 | 了解 Chronicle Queue | 读 [Java API 与源码分析](docs/chronicle-queue.md)，再看 [C++ 接口与边界](docs/design.md) |
-| 接手开发的 Agent | 按 [开发计划](docs/plan.md) 从 M0 开始，每次完成一个可独立验证的任务 |
+| 接手开发的 Agent | 复制 [启动或续接 Prompt](docs/agent-prompts.md)，按 [开发计划](docs/plan.md) 从 M0 开始，每次完成一个可独立验证的任务 |
 | 负责评审或验收 | 先检查 [验收用例和判定规则](docs/acceptance.md)，再核对 [生产压力输入与实验报告](docs/comparison.md) |
 
 生产消息分布、峰值速率、Auto Signal 的交付语义和业务时延预算仍待实测或确认。在这些输入齐备前，合成负载仅用于验证实验方法。
