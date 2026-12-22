@@ -39,7 +39,7 @@ Result<std::shared_ptr<SparseIndex>> SparseIndex::create_new(
     const uint64_t file_size = file_size_for_segment(segment_capacity, index_spacing);
 
     const uint64_t nonce = g_idx_nonce.fetch_add(1, std::memory_order_relaxed);
-    auto tmp_path = indexes_dir / ("idx_" + std::to_string(::getpid()) + "_" +
+    auto tmp_path = indexes_dir / ("idx_" + std::to_string(cached_pid()) + "_" +
                                    std::to_string(nonce) + ".tmp");
     auto final_path = indexes_dir / index_filename(segment_id);
 
@@ -171,7 +171,7 @@ Result<std::shared_ptr<SparseIndex>> SparseIndex::rebuild_from_segment(
     const uint64_t file_size = file_size_for_segment(segment.capacity(), index_spacing);
 
     const uint64_t nonce = g_idx_nonce.fetch_add(1, std::memory_order_relaxed);
-    auto tmp_path = indexes_dir / ("idx_rebuild_" + std::to_string(::getpid()) + "_" +
+    auto tmp_path = indexes_dir / ("idx_rebuild_" + std::to_string(cached_pid()) + "_" +
                                    std::to_string(nonce) + ".tmp");
     auto final_path = indexes_dir / index_filename(segment.segment_id());
 

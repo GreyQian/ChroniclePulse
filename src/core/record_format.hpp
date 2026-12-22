@@ -205,11 +205,12 @@ struct alignas(64) ControlBlock {
     uint32_t reserved0;
     uint8_t pad0[16];
 
-    // Cache lines 1-2: process-shared robust write mutex
+    // Cache lines 1-2: process-shared robust write mutex + TTAS busy indicator
     alignas(64) pthread_mutex_t write_mutex;
     int32_t last_owner_pid;
     uint32_t recovery_count;
-    uint8_t pad1[128 - sizeof(pthread_mutex_t) - 8];
+    uint32_t lock_busy;
+    uint8_t pad1[128 - sizeof(pthread_mutex_t) - 12];
 
     // Cache line 3: published tail hints (monotonically updated under write lock)
     alignas(64) uint64_t published_seq_end;

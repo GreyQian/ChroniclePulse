@@ -39,6 +39,8 @@ struct AppenderState {
     bool has_active_reservation = false;
     std::optional<Sequence> last_appended;
     std::shared_ptr<Segment> cached_segment;
+    std::shared_ptr<SparseIndex> cached_index;
+    SegmentId cached_index_seg_id = kInvalidSegmentId;
 };
 
 struct TailerState {
@@ -87,6 +89,11 @@ public:
     // Sparse index access & maintenance (auxiliary, never authoritative)
     [[nodiscard]] std::shared_ptr<SparseIndex> get_or_open_index(const Segment& seg, bool writable);
     void maybe_record_index_anchor(const Segment& seg, Sequence seq, uint64_t record_offset) noexcept;
+    void maybe_record_index_anchor_cached(const Segment& seg,
+                                          Sequence seq,
+                                          uint64_t record_offset,
+                                          std::shared_ptr<SparseIndex>& cached_idx,
+                                          SegmentId& cached_idx_seg_id) noexcept;
 
     // Locate the exact (segment, offset) for target_sequence using segment chain + verified sparse index.
     // Valid for 0 <= target_sequence <= committed_tail_sequence (target == tail positions at next empty slot).

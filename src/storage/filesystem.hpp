@@ -55,6 +55,7 @@ private:
 [[nodiscard]] Result<uint64_t> file_size_fd(int fd);
 [[nodiscard]] Status create_directory_if_missing(const std::filesystem::path& dir);
 [[nodiscard]] QueueId generate_queue_id();
+[[nodiscard]] int32_t cached_pid() noexcept;
 [[nodiscard]] uint64_t now_realtime_ns() noexcept;
 [[nodiscard]] uint64_t now_monotonic_ns() noexcept;
 

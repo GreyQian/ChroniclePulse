@@ -92,7 +92,7 @@ std::optional<PreheatedCandidate> SegmentPreheater::try_claim(
 Result<PreheatedCandidate> SegmentPreheater::prepare_candidate(SegmentId target_seg_id) {
     const uint64_t nonce = g_preheat_nonce.fetch_add(1, std::memory_order_relaxed);
     auto cand_path = segments_dir_ /
-                     ("cand_preheat_" + std::to_string(::getpid()) + "_" +
+                     ("cand_preheat_" + std::to_string(cached_pid()) + "_" +
                       std::to_string(nonce) + ".tmp");
 
     auto fd_res = open_cloexec(cand_path, O_CREAT | O_EXCL | O_RDWR, 0644);
@@ -124,7 +124,7 @@ Result<PreheatedCandidate> SegmentPreheater::prepare_candidate(SegmentId target_
         const uint64_t idx_size =
             SparseIndex::file_size_for_segment(segment_capacity_, index_spacing_);
         idx_cand_path = indexes_dir_ /
-                        ("idx_preheat_" + std::to_string(::getpid()) + "_" +
+                        ("idx_preheat_" + std::to_string(cached_pid()) + "_" +
                          std::to_string(nonce) + ".tmp");
         auto ifd = open_cloexec(idx_cand_path, O_CREAT | O_EXCL | O_RDWR, 0644);
         if (ifd.ok()) {

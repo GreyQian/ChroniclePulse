@@ -186,33 +186,44 @@ Result<ControlBlockHandle> ControlBlockHandle::attach_existing(
 Status ControlBlockHandle::lock_write(bool& out_owner_dead) {
     out_owner_dead = false;
     ControlBlock* cb = mutable_block();
-    if (cb == nullptr) {
+    if (cb == nullptr) [[unlikely]] {
         return Status::Error(ErrorCode::PermissionDenied, "control block is read-only");
     }
-    // Bounded adaptive user-space trylock spin (~1-2 us) before kernel futex wait.
-    // Preserves full PTHREAD_MUTEX_ROBUST EOWNERDEAD / ENOTRECOVERABLE semantics.
-    int rc = ::pthread_mutex_trylock(&cb->write_mutex);
+
+    // TTAS (Test-and-Test-and-Set) bounded adaptive user-space spin before kernel futex wait:
+    // Spin on read-only MESI-Shared `lock_busy` load rather than hammering `pthread_mutex_trylock`
+    // (`LOCK CMPXCHG` RFO storms) every iteration. Always falls back to `pthread_mutex_lock` after
+    // bounded spins so PTHREAD_MUTEX_ROBUST EOWNERDEAD recovery triggers deterministically even if
+    // a crashed holder died while `lock_busy == 1`.
+    int rc = EBUSY;
+    if (std::atomic_ref<uint32_t>(cb->lock_busy).load(std::memory_order_relaxed) == 0U) {
+        rc = ::pthread_mutex_trylock(&cb->write_mutex);
+    }
     if (rc == EBUSY) {
-        for (int spin = 0; spin < 64; ++spin) {
+        for (int spin = 0; spin < 128; ++spin) {
 #if defined(__x86_64__) || defined(_M_X64)
             _mm_pause();
 #endif
-            rc = ::pthread_mutex_trylock(&cb->write_mutex);
-            if (rc != EBUSY) {
-                break;
+            if (std::atomic_ref<uint32_t>(cb->lock_busy).load(std::memory_order_relaxed) == 0U) {
+                rc = ::pthread_mutex_trylock(&cb->write_mutex);
+                if (rc != EBUSY) {
+                    break;
+                }
             }
         }
         if (rc == EBUSY) {
             rc = ::pthread_mutex_lock(&cb->write_mutex);
         }
     }
-    if (rc == 0) {
-        cb->last_owner_pid = ::getpid();
+    if (rc == 0) [[likely]] {
+        std::atomic_ref<uint32_t>(cb->lock_busy).store(1U, std::memory_order_relaxed);
+        cb->last_owner_pid = cached_pid();
         return Status::Ok();
     }
     if (rc == EOWNERDEAD) {
         out_owner_dead = true;
-        cb->last_owner_pid = ::getpid();
+        std::atomic_ref<uint32_t>(cb->lock_busy).store(1U, std::memory_order_relaxed);
+        cb->last_owner_pid = cached_pid();
         return Status::Ok();
     }
     if (rc == ENOTRECOVERABLE) {
@@ -238,9 +249,21 @@ Status ControlBlockHandle::mark_consistent() {
 
 void ControlBlockHandle::unlock_write() noexcept {
     ControlBlock* cb = mutable_block();
-    if (cb != nullptr) {
+    if (cb != nullptr) [[likely]] {
+        // seq_cst exchange clears TTAS lock_busy on an already-owned cache line and establishes
+        // the StoreLoad sequential-consistency ordering before checking waiter_count.
+        (void)std::atomic_ref<uint32_t>(cb->lock_busy).exchange(0U, std::memory_order_seq_cst);
         ::pthread_mutex_unlock(&cb->write_mutex);
     }
+}
+
+bool ControlBlockHandle::is_lock_busy_hint() const noexcept {
+    const ControlBlock* cb = block();
+    if (cb == nullptr) {
+        return false;
+    }
+    return std::atomic_ref<uint32_t>(const_cast<uint32_t&>(cb->lock_busy))
+               .load(std::memory_order_relaxed) != 0U;
 }
 
 Sequence ControlBlockHandle::load_published_seq_end() const noexcept {
@@ -263,7 +286,10 @@ void ControlBlockHandle::store_tail_hints(SegmentId active_seg,
     std::atomic_ref<uint64_t>(cb->active_segment_id).store(active_seg, std::memory_order_relaxed);
     std::atomic_ref<uint64_t>(cb->tail_offset).store(tail_offset, std::memory_order_relaxed);
     std::atomic_ref<uint64_t>(cb->prev_record_offset).store(prev_record_offset, std::memory_order_relaxed);
-    std::atomic_ref<uint64_t>(cb->hint_epoch).fetch_add(1, std::memory_order_relaxed);
+    // Sole writer holds write_mutex -> plain relaxed load+store avoids redundant `LOCK ADDQ`.
+    const uint64_t next_epoch =
+        std::atomic_ref<uint64_t>(cb->hint_epoch).load(std::memory_order_relaxed) + 1ULL;
+    std::atomic_ref<uint64_t>(cb->hint_epoch).store(next_epoch, std::memory_order_relaxed);
     std::atomic_ref<uint64_t>(cb->published_seq_end).store(next_seq, std::memory_order_release);
 }
 
@@ -291,21 +317,26 @@ void ControlBlockHandle::mark_corrupted(SegmentId seg,
     std::atomic_ref<uint32_t>(cb->corrupted).store(1U, std::memory_order_release);
 }
 
-void ControlBlockHandle::notify_waiters_if_needed() noexcept {
+void ControlBlockHandle::notify_waiters_if_needed(bool after_seq_cst_unlock) noexcept {
     ControlBlock* cb = mutable_block();
-    if (cb == nullptr) {
+    if (cb == nullptr) [[unlikely]] {
         return;
     }
-    // Full barrier paired with reader's seq_cst waiter_count++ before re-polling state_word.
+    // Paired with reader's seq_cst waiter_count++ before re-polling state_word.
+    // When called immediately after unlock_write(), lock_busy.exchange(0, seq_cst) +
+    // pthread_mutex_unlock already drained the store buffer and established seq_cst ordering,
+    // avoiding an extra 40-cycle MFENCE instruction on every single append!
+    uint32_t waiters = 0;
 #if !defined(__SANITIZE_THREAD__)
-    std::atomic_thread_fence(std::memory_order_seq_cst);
-    const uint32_t waiters =
-        std::atomic_ref<uint32_t>(cb->waiter_count).load(std::memory_order_relaxed);
+    if (!after_seq_cst_unlock) {
+        std::atomic_thread_fence(std::memory_order_seq_cst);
+    }
+    waiters = std::atomic_ref<uint32_t>(cb->waiter_count).load(std::memory_order_seq_cst);
 #else
-    const uint32_t waiters =
-        std::atomic_ref<uint32_t>(cb->waiter_count).load(std::memory_order_seq_cst);
+    (void)after_seq_cst_unlock;
+    waiters = std::atomic_ref<uint32_t>(cb->waiter_count).load(std::memory_order_seq_cst);
 #endif
-    if (waiters > 0U) {
+    if (waiters > 0U) [[unlikely]] {
         std::atomic_ref<uint32_t>(cb->notify_seq).fetch_add(1U, std::memory_order_acq_rel);
         WaitStrategy::futex_wake_all(notify_seq_ptr());
     }

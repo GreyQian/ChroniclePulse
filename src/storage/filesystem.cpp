@@ -1,10 +1,13 @@
 #include "storage/filesystem.hpp"
 #include "recovery/fault_injection.hpp"
 
+#include <atomic>
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
 #include <fcntl.h>
+#include <mutex>
+#include <pthread.h>
 #include <random>
 #include <sys/random.h>
 #include <sys/stat.h>
@@ -239,6 +242,30 @@ QueueId generate_queue_id() {
     id.bytes[6] = static_cast<uint8_t>((id.bytes[6] & 0x0FU) | 0x40U);
     id.bytes[8] = static_cast<uint8_t>((id.bytes[8] & 0x3FU) | 0x80U);
     return id;
+}
+
+namespace {
+
+std::atomic<int32_t> g_cached_pid{0};
+std::once_flag g_pid_atfork_once;
+
+void reset_cached_pid_after_fork() noexcept {
+    g_cached_pid.store(0, std::memory_order_relaxed);
+}
+
+}  // namespace
+
+int32_t cached_pid() noexcept {
+    int32_t pid = g_cached_pid.load(std::memory_order_relaxed);
+    if (pid > 0) [[likely]] {
+        return pid;
+    }
+    std::call_once(g_pid_atfork_once, []() {
+        (void)::pthread_atfork(nullptr, nullptr, &reset_cached_pid_after_fork);
+    });
+    pid = static_cast<int32_t>(::getpid());
+    g_cached_pid.store(pid, std::memory_order_relaxed);
+    return pid;
 }
 
 uint64_t now_realtime_ns() noexcept {

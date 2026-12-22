@@ -81,7 +81,7 @@ inline uint64_t crc32c_u64_8x(uint64_t crc, const uint8_t* ptr) noexcept {
     return crc;
 }
 
-__attribute__((target("sse4.2")))
+[[maybe_unused]] __attribute__((target("sse4.2")))
 uint32_t crc32c_sse42_serial(const void* data, size_t len, uint32_t init) noexcept {
     const auto* ptr = static_cast<const uint8_t*>(data);
     uint64_t crc = static_cast<uint64_t>(~init);

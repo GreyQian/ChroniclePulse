@@ -79,7 +79,8 @@ public:
     void mark_corrupted(SegmentId seg, uint64_t offset, Sequence seq, ErrorCode code) noexcept;
 
     // Cross-process futex notification helpers
-    void notify_waiters_if_needed() noexcept;
+    void notify_waiters_if_needed(bool after_seq_cst_unlock = false) noexcept;
+    [[nodiscard]] bool is_lock_busy_hint() const noexcept;
     [[nodiscard]] std::atomic<uint32_t>* notify_seq_ptr() noexcept;
     [[nodiscard]] std::atomic<uint32_t>* waiter_count_ptr() noexcept;
 

@@ -41,7 +41,7 @@ Result<std::shared_ptr<Segment>> Segment::create_new(
         fd = std::move(open_res.value());
     } else {
         uint64_t nonce = g_cand_nonce.fetch_add(1, std::memory_order_relaxed);
-        cand_path = segments_dir / ("cand_" + std::to_string(::getpid()) + "_" +
+        cand_path = segments_dir / ("cand_" + std::to_string(cached_pid()) + "_" +
                                     std::to_string(nonce) + ".tmp");
         auto open_res = open_cloexec(cand_path, O_CREAT | O_EXCL | O_RDWR, 0644);
         if (!open_res) {
@@ -277,7 +277,7 @@ Result<uint64_t> Segment::write_and_commit(uint64_t offset,
 
     // 2. Write payload (split mid-way when fault injection is enabled for X01-a testing).
     uint8_t* dst = mapping_.mutable_data() + offset + kRecordHeaderSize;
-    if (!payload.empty()) {
+    if (!payload.empty()) [[likely]] {
 #if CHRONICLEPULSE_ENABLE_FAULT_INJECTION
         size_t half = payload.size() / 2;
         if (half > 0) {
@@ -287,12 +287,17 @@ Result<uint64_t> Segment::write_and_commit(uint64_t offset,
         if (payload.size() > half) {
             std::memcpy(dst + half, payload.data() + half, payload.size() - half);
         }
+        if (padded_len > payload.size()) {
+            std::memset(dst + payload.size(), 0, static_cast<size_t>(padded_len - payload.size()));
+        }
 #else
+        if (padded_len > payload.size()) {
+            // Single 64-bit zero store clears trailing 1..7 padding bytes before payload copy!
+            const uint64_t zero64 = 0ULL;
+            std::memcpy(dst + padded_len - sizeof(uint64_t), &zero64, sizeof(uint64_t));
+        }
         std::memcpy(dst, payload.data(), payload.size());
 #endif
-    }
-    if (padded_len > payload.size()) {
-        std::memset(dst + payload.size(), 0, static_cast<size_t>(padded_len - payload.size()));
     }
 
     // 3. Populate non-state header fields.

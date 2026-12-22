@@ -3,6 +3,8 @@
 #include "recovery/fault_injection.hpp"
 #include "storage/crc32c.hpp"
 
+#include <array>
+
 namespace chroniclepulse {
 
 WriteReservation::WriteReservation(WriteReservation&& other) noexcept
@@ -117,7 +119,6 @@ Result<Sequence> WriteReservation::commit(size_t actual_size) {
 
     queue_->control().store_tail_hints(segment_->segment_id(), next_offset,
                                        committed_seq + 1, record_offset_);
-    queue_->maybe_record_index_anchor(*segment_, committed_seq, record_offset_);
 
     if (queue_->config().sync_mode == SyncMode::FsyncEveryRecord) {
         auto s = segment_->sync_data();
@@ -138,13 +139,22 @@ Result<Sequence> WriteReservation::commit(size_t actual_size) {
         }
     }
 
-    if (appender_state_) {
-        appender_state_->last_appended = committed_seq;
-        appender_state_->cached_segment = segment_;
+    auto committed_seg = segment_;
+    const uint64_t committed_off = record_offset_;
+    auto q_ref = queue_;
+    auto st_ref = appender_state_;
+    if (st_ref) {
+        st_ref->last_appended = committed_seq;
+        st_ref->cached_segment = committed_seg;
     }
-    queue_->metrics().inc_append_success(actual_size);
+    q_ref->metrics().inc_append_success(actual_size);
     cleanup_after_commit();
-    queue_->control().notify_waiters_if_needed();
+    q_ref->control().notify_waiters_if_needed(/*after_seq_cst_unlock=*/true);
+    if (st_ref && committed_seg) {
+        q_ref->maybe_record_index_anchor_cached(
+            *committed_seg, committed_seq, committed_off,
+            st_ref->cached_index, st_ref->cached_index_seg_id);
+    }
     return committed_seq;
 }
 
@@ -252,9 +262,8 @@ Result<Sequence> Appender::append(ByteSpan payload) {
 
     queue_->control().store_tail_hints(tail.segment_id, next_offset,
                                        committed_seq + 1, tail.offset);
-    queue_->maybe_record_index_anchor(*tail.segment, committed_seq, tail.offset);
 
-    if (tail.segment_id > 0 && tail.offset == kSegmentHeaderSize) {
+    if (tail.segment_id > 0 && tail.offset == kSegmentHeaderSize) [[unlikely]] {
         auto fp = fault::trigger_fault_point(fault::FaultPoint::RollAfterFirstRecordInNewSeg);
         if (!fp.ok()) {
             unlock_if_held();
@@ -262,7 +271,7 @@ Result<Sequence> Appender::append(ByteSpan payload) {
         }
     }
 
-    if (queue_->config().sync_mode == SyncMode::FsyncEveryRecord) {
+    if (queue_->config().sync_mode == SyncMode::FsyncEveryRecord) [[unlikely]] {
         auto s = tail.segment->sync_data();
         if (!s.ok()) {
             unlock_if_held();
@@ -283,7 +292,12 @@ Result<Sequence> Appender::append(ByteSpan payload) {
     }
 
     unlock_if_held();
-    queue_->control().notify_waiters_if_needed();
+    queue_->control().notify_waiters_if_needed(/*after_seq_cst_unlock=*/true);
+
+    // Record auxiliary sparse index anchor OUTSIDE the global write lock using thread-cached SparseIndex!
+    queue_->maybe_record_index_anchor_cached(
+        *tail.segment, committed_seq, tail.offset,
+        state_->cached_index, state_->cached_index_seg_id);
 
     state_->last_appended = committed_seq;
     state_->cached_segment = tail.segment;
@@ -377,12 +391,17 @@ BatchResult Appender::append_batch(std::span<const ByteSpan> payloads,
         return out;
     }
 
-    // Validate batch bounds & precompute CRCs OUTSIDE the write lock.
+    // Validate batch bounds & precompute CRCs OUTSIDE the write lock (stack buffer for <= 64).
     const size_t limit = std::min(payloads.size(), options.max_messages);
     const bool use_crc = (queue_->config().checksum_mode == ChecksumMode::Crc32c);
-    std::vector<uint32_t> crcs;
+    std::array<uint32_t, 64> stack_crcs{};
+    std::vector<uint32_t> heap_crcs;
+    uint32_t* crcs_ptr = stack_crcs.data();
     if (use_crc) {
-        crcs.resize(limit);
+        if (limit > stack_crcs.size()) {
+            heap_crcs.resize(limit);
+            crcs_ptr = heap_crcs.data();
+        }
         size_t total_bytes = 0;
         for (size_t i = 0; i < limit; ++i) {
             if (payloads[i].size() > queue_->config().max_message_size) {
@@ -392,7 +411,7 @@ BatchResult Appender::append_batch(std::span<const ByteSpan> payloads,
                 break;
             }
             total_bytes += payloads[i].size();
-            crcs[i] = detail::crc32c(payloads[i].data(), payloads[i].size());
+            crcs_ptr[i] = detail::crc32c(payloads[i].data(), payloads[i].size());
         }
     }
 
@@ -444,7 +463,7 @@ BatchResult Appender::append_batch(std::span<const ByteSpan> payloads,
         }
         tail = std::move(ready_res.value());
 
-        uint32_t pre_crc = use_crc ? crcs[i] : 0U;
+        uint32_t pre_crc = use_crc ? crcs_ptr[i] : 0U;
         auto next_off_res = tail.segment->write_and_commit(
             tail.offset, tail.next_sequence, payload, queue_->config().checksum_mode,
             pre_crc, use_crc);
@@ -462,7 +481,9 @@ BatchResult Appender::append_batch(std::span<const ByteSpan> payloads,
         ++out.committed_count;
         batch_bytes += payload.size();
 
-        queue_->maybe_record_index_anchor(*tail.segment, tail.next_sequence, tail.offset);
+        queue_->maybe_record_index_anchor_cached(
+            *tail.segment, tail.next_sequence, tail.offset,
+            state_->cached_index, state_->cached_index_seg_id);
         tail.prev_record_offset = tail.offset;
         tail.offset = next_off_res.value();
         tail.next_sequence += 1;
@@ -487,7 +508,7 @@ BatchResult Appender::append_batch(std::span<const ByteSpan> payloads,
 
     queue_->release_write_lock();
     if (out.committed_count > 0) {
-        queue_->control().notify_waiters_if_needed();
+        queue_->control().notify_waiters_if_needed(/*after_seq_cst_unlock=*/true);
     }
     return out;
 }

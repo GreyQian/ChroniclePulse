@@ -303,12 +303,34 @@ void QueueImpl::maybe_record_index_anchor(const Segment& seg,
         return;
     }
     const uint64_t rel = seq - seg.base_sequence();
-    if ((rel % config_.index_spacing) != 0) {
+    if ((rel % config_.index_spacing) != 0) [[likely]] {
         return;
     }
     auto idx = get_or_open_index(seg, true);
     if (idx) {
         idx->maybe_record_anchor(seq, record_offset);
+    }
+}
+
+void QueueImpl::maybe_record_index_anchor_cached(const Segment& seg,
+                                                 Sequence seq,
+                                                 uint64_t record_offset,
+                                                 std::shared_ptr<SparseIndex>& cached_idx,
+                                                 SegmentId& cached_idx_seg_id) noexcept {
+    if (!config_.enable_sparse_index || seq < seg.base_sequence()) {
+        return;
+    }
+    const uint64_t rel = seq - seg.base_sequence();
+    if ((rel % config_.index_spacing) != 0) [[likely]] {
+        return;
+    }
+    const SegmentId sid = seg.segment_id();
+    if (!cached_idx || cached_idx_seg_id != sid || !cached_idx->writable()) {
+        cached_idx = get_or_open_index(seg, true);
+        cached_idx_seg_id = sid;
+    }
+    if (cached_idx) [[likely]] {
+        cached_idx->maybe_record_anchor(seq, record_offset);
     }
 }
 
