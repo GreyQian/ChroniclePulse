@@ -243,4 +243,33 @@ if(CHRONICLEPULSE_BUILD_TESTS)
     else()
         add_test(NAME M5_X02_CheckpointCrashRecovery COMMAND $<TARGET_FILE:test_m5_x02_checkpoint_faults>)
     endif()
+
+    # M6: Multi-seed random stress, resource leak checks (fd/vma), and F05 trim/view survival
+    add_executable(test_m6_stress_and_resources tests/integration/test_m6_stress_and_resources.cpp)
+    target_link_libraries(test_m6_stress_and_resources PRIVATE chroniclepulse_core chroniclepulse_build_options)
+    target_include_directories(test_m6_stress_and_resources PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    if(CHRONICLEPULSE_SANITIZER STREQUAL "tsan")
+        add_test(NAME M6_StressResourcesAndF05Baseline COMMAND setarch ${CMAKE_SYSTEM_PROCESSOR} -R $<TARGET_FILE:test_m6_stress_and_resources>)
+    else()
+        add_test(NAME M6_StressResourcesAndF05Baseline COMMAND $<TARGET_FILE:test_m6_stress_and_resources>)
+    endif()
+
+    # CTest labels for fast/integration/ipc/fault/stress grouping (M6.1)
+    set_tests_properties(F01_PlatformAndIPC M2_F02_SingleSegmentAndPublishWindow PROPERTIES LABELS "fast;unit")
+    set_tests_properties(M3_F03_X03_SegmentsIndexAndStorageFaults M4_C01_C03_MultiThreadMPMC M5_F04_NamedSubscriptions PROPERTIES LABELS "integration")
+    set_tests_properties(M4_C02_CrossProcessIPC PROPERTIES LABELS "ipc")
+    set_tests_properties(M4_X01_RealProcessCrashRecovery M5_X02_CheckpointCrashRecovery PROPERTIES LABELS "fault")
+    set_tests_properties(M6_StressResourcesAndF05Baseline PROPERTIES LABELS "stress;resources")
+endif()
+
+if(CHRONICLEPULSE_BUILD_BENCHMARKS)
+    add_executable(cp_bench_worker benchmarks/bench_worker.cpp)
+    target_link_libraries(cp_bench_worker PRIVATE chroniclepulse_core chroniclepulse_build_options)
+
+    add_executable(cp_bench benchmarks/bench_main.cpp)
+    target_link_libraries(cp_bench PRIVATE chroniclepulse_core chroniclepulse_build_options)
+    target_compile_definitions(cp_bench PRIVATE
+        CP_BENCH_WORKER_PATH="$<TARGET_FILE:cp_bench_worker>"
+    )
+    add_dependencies(cp_bench cp_bench_worker)
 endif()
