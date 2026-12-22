@@ -222,43 +222,14 @@ Status Tailer::seek(Sequence target_sequence) {
                              "seek() is restricted to anonymous tailers; open an anonymous tailer for ad-hoc replay");
     }
 
-    // M2 linear scan from seg 0 (M3 upgrades to sparse index lookup).
-    auto seg0 = queue_->get_or_open_segment(0, false);
-    if (!seg0) {
-        return seg0.status();
-    }
-    auto seg = seg0.value();
-    uint64_t off = kSegmentHeaderSize;
-    Sequence cur_seq = 0;
-    const bool verify_crc = (queue_->config().checksum_mode == ChecksumMode::Crc32c);
-    const uint64_t max_len = queue_->config().max_message_size;
-
-    while (cur_seq < target_sequence) {
-        auto slot = seg->inspect_slot(off, cur_seq, max_len, verify_crc);
-        if (slot.kind == detail::ReadRecordResult::Kind::Committed) {
-            off = slot.next_offset;
-            cur_seq = slot.sequence + 1;
-            continue;
-        }
-        if (slot.kind == detail::ReadRecordResult::Kind::Sealed) {
-            auto next_seg = queue_->get_or_open_segment(slot.sealed.next_segment_id, false);
-            if (!next_seg) {
-                return next_seg.status();
-            }
-            seg = next_seg.value();
-            off = kSegmentHeaderSize;
-            continue;
-        }
-        if (slot.kind == detail::ReadRecordResult::Kind::NoData) {
-            return Status::Error(ErrorCode::OutOfRange,
-                                 "seek target sequence exceeds committed tail");
-        }
-        return slot.error;
+    auto loc = queue_->locate_sequence_lockfree(target_sequence);
+    if (!loc) {
+        return loc.status();
     }
 
-    state_->cached_segment = seg;
-    state_->current_segment_id = seg->segment_id();
-    state_->current_offset = off;
+    state_->cached_segment = loc.value().segment;
+    state_->current_segment_id = loc.value().segment_id;
+    state_->current_offset = loc.value().offset;
     state_->next_sequence = target_sequence;
     return Status::Ok();
 }

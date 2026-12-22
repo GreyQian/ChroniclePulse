@@ -80,6 +80,7 @@ set(CHRONICLEPULSE_CORE_SOURCES
     src/core/queue_impl.cpp
     src/core/appender.cpp
     src/core/tailer.cpp
+    src/index/sparse_index.cpp
     src/storage/crc32c.cpp
     src/storage/filesystem.cpp
     src/storage/file_mapping.cpp
@@ -158,5 +159,14 @@ if(CHRONICLEPULSE_BUILD_TESTS)
         add_test(NAME M2_F02_SingleSegmentAndPublishWindow COMMAND setarch ${CMAKE_SYSTEM_PROCESSOR} -R $<TARGET_FILE:test_m2_single_segment>)
     else()
         add_test(NAME M2_F02_SingleSegmentAndPublishWindow COMMAND $<TARGET_FILE:test_m2_single_segment>)
+    endif()
+
+    add_executable(test_m3_segments_index_x03 tests/integration/test_m3_segments_index_x03.cpp)
+    target_link_libraries(test_m3_segments_index_x03 PRIVATE chroniclepulse_core chroniclepulse_build_options)
+    target_include_directories(test_m3_segments_index_x03 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    if(CHRONICLEPULSE_SANITIZER STREQUAL "tsan")
+        add_test(NAME M3_F03_X03_SegmentsIndexAndStorageFaults COMMAND setarch ${CMAKE_SYSTEM_PROCESSOR} -R $<TARGET_FILE:test_m3_segments_index_x03>)
+    else()
+        add_test(NAME M3_F03_X03_SegmentsIndexAndStorageFaults COMMAND $<TARGET_FILE:test_m3_segments_index_x03>)
     endif()
 endif()

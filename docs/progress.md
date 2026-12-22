@@ -6,7 +6,7 @@
 
 - **当前分支**：`feature/phase1-queue`
 - **基线提交**：`e491705`（`main`）
-- **当前里程碑**：M2 已完成（F02 及 X01 发布窗口与 X01-b 防幽灵记录通过），即将进入 **M3（文件切段、索引与历史回放）**
+- **当前里程碑**：M3 已完成（F03 与 X03 全量通过），即将进入 **M4（MPMC 广播与跨进程 IPC）**
 - **开发环境**：
   - OS：Ubuntu 22.04.5 LTS，Linux `6.8.0-90-generic` x86_64
   - CPU：12th Gen Intel Core i5-12600KF（6 P-core / 12T: CPU 0..11 @ 4.9 GHz；4 E-core / 4T: CPU 12..15 @ 3.6 GHz，NUMA 1 节点）
@@ -20,9 +20,9 @@
 | --- | --- | --- | --- | --- |
 | M0 · 规格冻结与设计评审 | 已完成 | 设计走查 | `2e22ec8` | 已冻结 `docs/spec-v1.md` 与 `docs/decisions.md` |
 | M1 · 工程基础与 Linux 平台验证 | 已完成 | F01（通过） | `1ea94f9` | C++20/23、Core-only、ASan/UBSan、TSan 全过；跨进程异地址原子通信 50k 轮与 `EOWNERDEAD` 实测通过 |
-| M2 · 最小单段日志 | 已完成 | F02、X01 发布窗口（通过） | 待提交（本卡） | 单段原子提交、全边界长度、防幽灵记录 X01-b、5 个发布暂停窗口、ASan/UBSan/TSan 全过 |
-| M3 · 切段、索引与历史回放 | 进行中 | F03、X03 | — | 下一步立即执行 |
-| M4 · MPMC 广播与跨进程 IPC | 待开始 | C01–C03、X01 | — | — |
+| M2 · 最小单段日志 | 已完成 | F02、X01 发布窗口（通过） | `e379c35` | 单段原子提交、全边界长度、防幽灵记录 X01-b、5 个发布暂停窗口、ASan/UBSan/TSan 全过 |
+| M3 · 切段、索引与历史回放 | 已完成 | F03、X03（通过） | 待提交（本卡） | 自动切段、精确边界、可重建稀疏索引、坏索引自动回退、损坏检测、`ENOSPC`/`RLIMIT_FSIZE` 恢复全过 |
+| M4 · MPMC 广播与跨进程 IPC | 进行中 | C01–C03、X01 | — | 下一步立即执行 |
 | M5 · 命名消费者与断点续读 | 待开始 | F04、X02 | — | — |
 | M6 · 正确性验证与性能基线 | 待开始 | F/C/X + P01 | — | — |
 | M7 · 低延迟优化与最终验收 | 待开始 | P02 + F05 + 全量回归 | — | — |
@@ -64,3 +64,18 @@
   - C++20 Debug ASan+UBSan、C++23 Release、C++20 TSan 与 Core-only 4 套矩阵全部零警告通过。
 - **阻塞项**：无。
 - **下一步**：进入 M3，实现自动切段、封段链接、可重建稀疏索引（`SparseIndex`）、高效 `seek()` 定位、离线重开尾部恢复及 F03 / X03 存储与损坏故障验收。
+
+### M3 · 切段、索引与历史回放
+- **任务与基线**：M3.1–M3.3，起始提交 `e379c35`。
+- **行为变化**：
+  - 实现自动切段与原子封段协议（先预分配并原子链接 `seg_<next>.cpq`，再 `release` 发布旧段 `kStateSealed`）。
+  - 实现无锁可重建的稀疏索引 `SparseIndex`（`indexes/seg_<id>.idx`），`locate_sequence_lockfree` 在锚点校验失败或索引缺失/损坏时自动无缝回退至段头顺扫，支持 `rebuild_index()` / `rebuild_all_indexes()`。
+- **验证证据**：
+  - `F03_ExactFitAndOffByOneSegmentBoundaries`：64 KiB 小段上验证恰好写满（408 B 剩余放 376 B 载荷）留在本段与差 1 字节（377 B 载荷）触发切段。
+  - `F03_MultiSegmentSeekReplayIndexFallbackAndRebuild`：跨 4+ 段变长消息，验证段首、索引锚点及前后相邻点、末尾追新、越界不改游标、删除索引后回放逐字节一致、重建索引后命中率恢复。
+  - `F03_ConcurrentSubscribeLatestLandsOnLegalBoundary`：并发写入切段期间多次 `Latest` 订阅落于合法提交边界。
+  - `X03_CorruptedIndexCorruptedPayloadCorruptedLengthMissingSegmentOrphans`：覆盖孤立候选段/高段号清理、坏锚点回退、载荷比特翻转、恶意超长字段无越界访问（ASan 验证）、缺失中间段报错。
+  - `X03_PreallocFailureNoSpaceAndRecoveryAfterSpaceRestored`：同时验证确定性 `ENOSPC` 注入与 Linux 真实内核 `RLIMIT_FSIZE` (`EFBIG`) 空间耗尽保护历史，恢复后无缝续写。
+  - 全 4 套构建矩阵（Core-only、C++20 ASan+UBSan、C++23 Release、C++20 TSan）零警告全绿。
+- **阻塞项**：无。
+- **下一步**：进入 M4，完成多线程 MPMC 矩阵（C01）、真实独立进程同机 IPC 矩阵（C02）、生产者优先与慢读者隔离（C03）及进程级 `SIGKILL` 写者死亡恢复与切段崩溃注入（X01-a/b/c/d）。

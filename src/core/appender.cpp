@@ -132,6 +132,7 @@ Result<Sequence> WriteReservation::commit(size_t actual_size) {
 
     queue_->control().store_tail_hints(segment_->segment_id(), next_offset,
                                        committed_seq + 1, record_offset_);
+    queue_->maybe_record_index_anchor(*segment_, committed_seq, record_offset_);
 
     if (queue_->config().sync_mode == SyncMode::FsyncEveryRecord) {
         auto s = segment_->sync_data();
@@ -266,6 +267,15 @@ Result<Sequence> Appender::append(ByteSpan payload) {
 
     queue_->control().store_tail_hints(tail.segment_id, next_offset,
                                        committed_seq + 1, tail.offset);
+    queue_->maybe_record_index_anchor(*tail.segment, committed_seq, tail.offset);
+
+    if (tail.segment_id > 0 && tail.offset == kSegmentHeaderSize) {
+        auto fp = fault::trigger_fault_point(fault::FaultPoint::RollAfterFirstRecordInNewSeg);
+        if (!fp.ok()) {
+            unlock_if_held();
+            return fp;
+        }
+    }
 
     if (queue_->config().sync_mode == SyncMode::FsyncEveryRecord) {
         auto s = tail.segment->sync_data();
@@ -466,6 +476,7 @@ BatchResult Appender::append_batch(std::span<const ByteSpan> payloads,
         ++out.committed_count;
         batch_bytes += payload.size();
 
+        queue_->maybe_record_index_anchor(*tail.segment, tail.next_sequence, tail.offset);
         tail.prev_record_offset = tail.offset;
         tail.offset = next_off_res.value();
         tail.next_sequence += 1;

@@ -45,6 +45,8 @@ void QueueImpl::close() noexcept {
     {
         std::unique_lock<std::shared_mutex> lk(seg_cache_mu_);
         seg_cache_.clear();
+        idx_cache_.clear();
+        sealed_next_base_cache_.clear();
     }
     alive_lock_.unlock();
 }
@@ -237,6 +239,53 @@ void QueueImpl::cache_segment(const std::shared_ptr<Segment>& seg) {
     seg_cache_[seg->segment_id()] = seg;
 }
 
+std::shared_ptr<SparseIndex> QueueImpl::get_or_open_index(const Segment& seg, bool writable) {
+    if (!config_.enable_sparse_index) {
+        return nullptr;
+    }
+    if (writable && is_read_only()) {
+        return nullptr;
+    }
+    const SegmentId id = seg.segment_id();
+    {
+        std::shared_lock<std::shared_mutex> lk(seg_cache_mu_);
+        auto it = idx_cache_.find(id);
+        if (it != idx_cache_.end()) {
+            if (!writable || it->second->writable()) {
+                return it->second;
+            }
+        }
+    }
+
+    auto idx_path = indexes_dir_ / index_filename(id);
+    auto open_res = SparseIndex::open_existing(
+        idx_path, queue_id_, id, seg.base_sequence(),
+        config_.segment_size, config_.index_spacing, writable);
+    if (!open_res) {
+        return nullptr;
+    }
+
+    std::unique_lock<std::shared_mutex> lk(seg_cache_mu_);
+    idx_cache_[id] = open_res.value();
+    return open_res.value();
+}
+
+void QueueImpl::maybe_record_index_anchor(const Segment& seg,
+                                          Sequence seq,
+                                          uint64_t record_offset) noexcept {
+    if (!config_.enable_sparse_index || seq < seg.base_sequence()) {
+        return;
+    }
+    const uint64_t rel = seq - seg.base_sequence();
+    if ((rel % config_.index_spacing) != 0) {
+        return;
+    }
+    auto idx = get_or_open_index(seg, true);
+    if (idx) {
+        idx->maybe_record_anchor(seq, record_offset);
+    }
+}
+
 void QueueImpl::cleanup_orphan_files_after_tail(SegmentId tail_seg_id) noexcept {
     std::error_code ec;
     for (const auto& entry : std::filesystem::directory_iterator(segments_dir_, ec)) {
@@ -268,6 +317,14 @@ Result<TailLocation> QueueImpl::cold_start_recover_segments(bool create_seg0_if_
         }
         seg = created.value();
         cache_segment(seg);
+        if (config_.enable_sparse_index) {
+            auto idx_res = SparseIndex::create_new(
+                indexes_dir_, queue_id_, 0, 0, config_.segment_size, config_.index_spacing);
+            if (idx_res.ok()) {
+                std::unique_lock<std::shared_mutex> lk(seg_cache_mu_);
+                idx_cache_[0] = idx_res.value();
+            }
+        }
         return TailLocation{0, kSegmentHeaderSize, 0, 0, seg};
     }
 
@@ -496,9 +553,170 @@ Result<TailLocation> QueueImpl::ensure_space_for_record_locked(const TailLocatio
     if (tail.segment->can_fit_record(tail.offset, payload_len)) {
         return tail;
     }
-    // Single-segment boundary in M2; M3 replaces this with automatic segment rolling.
-    return Status::Error(ErrorCode::NoSpace,
-                         "current segment full (segment rolling enabled in M3)");
+
+    const SegmentId next_id = tail.segment_id + 1;
+    const Sequence next_base_seq = tail.next_sequence;
+
+    // 1. Prepare and atomically rename new segment seg_<next_id>.cpq BEFORE sealing old segment!
+    //    If preallocation fails (ENOSPC/EFBIG), old segment remains unsealed and history intact.
+    auto new_seg_res = Segment::create_new(
+        segments_dir_, queue_id_, next_id, next_base_seq,
+        config_.segment_size, config_.sync_mode, false, nullptr);
+    if (!new_seg_res) {
+        return new_seg_res.status();
+    }
+    auto new_seg = new_seg_res.value();
+
+    CP_FAULT_POINT(RollAfterRenameBeforeSeal);
+
+    // 2. Atomic seal point on old segment: readers follow Sealed -> next_id.
+    auto seal_st = tail.segment->write_seal(tail.offset, next_id, next_base_seq);
+    if (!seal_st.ok()) {
+        return seal_st;
+    }
+    if (config_.sync_mode == SyncMode::FsyncSegment ||
+        config_.sync_mode == SyncMode::FsyncEveryRecord) {
+        auto s = tail.segment->sync_data();
+        if (!s.ok()) {
+            return Status::Error(ErrorCode::OutcomeUnknown,
+                                 "old segment sealed in memory but fdatasync failed: " +
+                                     s.to_string(),
+                                 s.sys_errno, OutcomeCertainty::Unknown);
+        }
+    }
+
+    CP_FAULT_POINT(RollAfterSealBeforeHint);
+
+    // 3. Cache new segment, record immutable seal boundary, create auxiliary sparse index, update hint.
+    cache_segment(new_seg);
+    {
+        std::unique_lock<std::shared_mutex> lk(seg_cache_mu_);
+        sealed_next_base_cache_[tail.segment_id] = next_base_seq;
+    }
+    if (config_.enable_sparse_index) {
+        auto idx_res = SparseIndex::create_new(
+            indexes_dir_, queue_id_, next_id, next_base_seq,
+            config_.segment_size, config_.index_spacing);
+        if (idx_res.ok()) {
+            std::unique_lock<std::shared_mutex> lk(seg_cache_mu_);
+            idx_cache_[next_id] = idx_res.value();
+        }
+    }
+
+    control_.store_tail_hints(next_id, kSegmentHeaderSize, next_base_seq, 0);
+    metrics_.inc_segment_rolls();
+
+    return TailLocation{next_id, kSegmentHeaderSize, next_base_seq, 0, new_seg};
+}
+
+Result<TailLocation> QueueImpl::locate_sequence_lockfree(Sequence target_sequence) {
+    const bool verify_crc = (config_.checksum_mode == ChecksumMode::Crc32c);
+    const uint64_t max_len = config_.max_message_size;
+
+    SegmentId seg_id = 0;
+    while (true) {
+        auto seg_res = get_or_open_segment(seg_id, false);
+        if (!seg_res) {
+            return seg_res.status();
+        }
+        auto seg = seg_res.value();
+        if (target_sequence < seg->base_sequence()) {
+            return Status::Error(ErrorCode::CorruptedData,
+                                 "segment base_sequence order violation");
+        }
+
+        // Fast check: if we already cached this segment's immutable sealed end boundary, skip straight!
+        std::optional<Sequence> cached_next_base;
+        {
+            std::shared_lock<std::shared_mutex> lk(seg_cache_mu_);
+            auto it = sealed_next_base_cache_.find(seg_id);
+            if (it != sealed_next_base_cache_.end()) {
+                cached_next_base = it->second;
+            }
+        }
+        if (cached_next_base.has_value() && target_sequence >= *cached_next_base) {
+            seg_id += 1;
+            continue;
+        }
+
+        // Starting point within seg: try verified sparse index anchor <= target_sequence.
+        uint64_t scan_off = kSegmentHeaderSize;
+        Sequence scan_seq = seg->base_sequence();
+        uint64_t prev_off = 0;
+
+        if (config_.enable_sparse_index && target_sequence > seg->base_sequence()) {
+            bool used_index = false;
+            auto idx = get_or_open_index(*seg, false);
+            if (idx) {
+                auto anchor = idx->lookup_floor(target_sequence);
+                if (anchor.has_value() && anchor->sequence >= seg->base_sequence() &&
+                    anchor->sequence <= target_sequence) {
+                    // Strictly verify anchor lands on a real committed record boundary!
+                    auto check = seg->verify_committed_at(
+                        anchor->offset, anchor->sequence, max_len, verify_crc);
+                    if (check.kind == ReadRecordResult::Kind::Committed) {
+                        scan_off = anchor->offset;
+                        scan_seq = anchor->sequence;
+                        used_index = true;
+                        metrics_.inc_index_hits();
+                    }
+                }
+            }
+            if (!used_index) {
+                metrics_.inc_index_fallbacks();
+            }
+        }
+
+        while (true) {
+            if (scan_seq == target_sequence) {
+                // If target_sequence sits on a Sealed slot, target_sequence is actually the first
+                // record of the next segment (offset 4096)!
+                auto probe = seg->inspect_slot(scan_off, target_sequence, max_len, false);
+                if (probe.kind == ReadRecordResult::Kind::Sealed) {
+                    {
+                        std::unique_lock<std::shared_mutex> lk(seg_cache_mu_);
+                        sealed_next_base_cache_[seg_id] = probe.sealed.next_base_sequence;
+                    }
+                    auto next_seg = get_or_open_segment(probe.sealed.next_segment_id, false);
+                    if (!next_seg) {
+                        return next_seg.status();
+                    }
+                    if (next_seg.value()->base_sequence() != probe.sealed.next_base_sequence) {
+                        return Status::Error(ErrorCode::CorruptedData,
+                                             "chained segment base_sequence mismatch");
+                    }
+                    return TailLocation{next_seg.value()->segment_id(), kSegmentHeaderSize,
+                                        target_sequence, 0, next_seg.value()};
+                }
+                if (probe.kind == ReadRecordResult::Kind::Corrupted) {
+                    return probe.error;
+                }
+                return TailLocation{seg_id, scan_off, target_sequence, prev_off, seg};
+            }
+
+            auto slot = seg->inspect_slot(scan_off, scan_seq, max_len, verify_crc);
+            if (slot.kind == ReadRecordResult::Kind::Committed) {
+                prev_off = scan_off;
+                scan_off = slot.next_offset;
+                scan_seq = slot.sequence + 1;
+                continue;
+            }
+            if (slot.kind == ReadRecordResult::Kind::Sealed) {
+                {
+                    std::unique_lock<std::shared_mutex> lk(seg_cache_mu_);
+                    sealed_next_base_cache_[seg_id] = slot.sealed.next_base_sequence;
+                }
+                seg_id = slot.sealed.next_segment_id;
+                break;  // Continue outer loop in next segment
+            }
+            if (slot.kind == ReadRecordResult::Kind::NoData) {
+                return Status::Error(ErrorCode::OutOfRange,
+                                     "target sequence " + std::to_string(target_sequence) +
+                                         " exceeds committed tail " + std::to_string(scan_seq));
+            }
+            return slot.error;
+        }
+    }
 }
 
 Result<TailLocation> QueueImpl::scan_committed_tail_lockfree() {
@@ -606,12 +824,45 @@ Status QueueImpl::flush() {
     return Status::Ok();
 }
 
-Status QueueImpl::rebuild_index(SegmentId) {
-    return Status::Error(ErrorCode::Unsupported, "sparse index enabled in M3");
+Status QueueImpl::rebuild_index(SegmentId segment_id) {
+    if (is_read_only()) {
+        return Status::Error(ErrorCode::PermissionDenied, "cannot rebuild index on read-only queue");
+    }
+    auto seg_res = get_or_open_segment(segment_id, false);
+    if (!seg_res) {
+        return seg_res.status();
+    }
+    const bool verify_crc = (config_.checksum_mode == ChecksumMode::Crc32c);
+    auto idx_res = SparseIndex::rebuild_from_segment(
+        indexes_dir_, queue_id_, *seg_res.value(), config_.index_spacing,
+        config_.max_message_size, verify_crc);
+    if (!idx_res) {
+        return idx_res.status();
+    }
+    {
+        std::unique_lock<std::shared_mutex> lk(seg_cache_mu_);
+        idx_cache_[segment_id] = idx_res.value();
+    }
+    return Status::Ok();
 }
 
 Status QueueImpl::rebuild_all_indexes() {
-    return Status::Error(ErrorCode::Unsupported, "sparse index enabled in M3");
+    if (is_read_only()) {
+        return Status::Error(ErrorCode::PermissionDenied,
+                             "cannot rebuild indexes on read-only queue");
+    }
+    auto tail_res = scan_committed_tail_lockfree();
+    if (!tail_res) {
+        return tail_res.status();
+    }
+    const SegmentId last_seg = tail_res.value().segment_id;
+    for (SegmentId id = 0; id <= last_seg; ++id) {
+        auto st = rebuild_index(id);
+        if (!st.ok()) {
+            return st;
+        }
+    }
+    return Status::Ok();
 }
 
 }  // namespace chroniclepulse::detail
@@ -678,42 +929,14 @@ Result<Tailer> Queue::subscribe(const SubscribeOptions& options) {
         state->next_sequence = tail.value().next_sequence;
         state->cached_segment = tail.value().segment;
     } else {
-        // AtSequence(s): linear scan from seg 0 for M2; M3 accelerates via sparse index.
-        const Sequence target = options.start_position.sequence;
-        auto seg0 = impl_->get_or_open_segment(0, false);
-        if (!seg0) {
-            return seg0.status();
+        auto loc = impl_->locate_sequence_lockfree(options.start_position.sequence);
+        if (!loc) {
+            return loc.status();
         }
-        auto seg = seg0.value();
-        uint64_t off = kSegmentHeaderSize;
-        Sequence cur_seq = 0;
-        const bool verify_crc = (impl_->config().checksum_mode == ChecksumMode::Crc32c);
-        while (cur_seq < target) {
-            auto slot = seg->inspect_slot(off, cur_seq, impl_->config().max_message_size, verify_crc);
-            if (slot.kind == detail::ReadRecordResult::Kind::Committed) {
-                off = slot.next_offset;
-                cur_seq = slot.sequence + 1;
-                continue;
-            }
-            if (slot.kind == detail::ReadRecordResult::Kind::Sealed) {
-                auto next_seg = impl_->get_or_open_segment(slot.sealed.next_segment_id, false);
-                if (!next_seg) {
-                    return next_seg.status();
-                }
-                seg = next_seg.value();
-                off = kSegmentHeaderSize;
-                continue;
-            }
-            if (slot.kind == detail::ReadRecordResult::Kind::NoData) {
-                return Status::Error(ErrorCode::OutOfRange,
-                                     "target start sequence exceeds committed tail");
-            }
-            return slot.error;
-        }
-        state->current_segment_id = seg->segment_id();
-        state->current_offset = off;
-        state->next_sequence = target;
-        state->cached_segment = seg;
+        state->current_segment_id = loc.value().segment_id;
+        state->current_offset = loc.value().offset;
+        state->next_sequence = loc.value().next_sequence;
+        state->cached_segment = loc.value().segment;
     }
 
     return Tailer(impl_, std::move(state));

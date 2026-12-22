@@ -8,6 +8,7 @@
 #include "chroniclepulse/types.hpp"
 #include "chroniclepulse/wait_strategy.hpp"
 #include "core/segment.hpp"
+#include "index/sparse_index.hpp"
 #include "metrics/metrics_internal.hpp"
 #include "sync/ipc_lock.hpp"
 
@@ -76,6 +77,14 @@ public:
     [[nodiscard]] Result<std::shared_ptr<Segment>> get_or_open_segment(SegmentId id, bool writable);
     void cache_segment(const std::shared_ptr<Segment>& seg);
 
+    // Sparse index access & maintenance (auxiliary, never authoritative)
+    [[nodiscard]] std::shared_ptr<SparseIndex> get_or_open_index(const Segment& seg, bool writable);
+    void maybe_record_index_anchor(const Segment& seg, Sequence seq, uint64_t record_offset) noexcept;
+
+    // Locate the exact (segment, offset) for target_sequence using segment chain + verified sparse index.
+    // Valid for 0 <= target_sequence <= committed_tail_sequence (target == tail positions at next empty slot).
+    [[nodiscard]] Result<TailLocation> locate_sequence_lockfree(Sequence target_sequence);
+
     // Control block & write locking
     [[nodiscard]] ControlBlockHandle& control() noexcept { return control_; }
     [[nodiscard]] const ControlBlockHandle& control() const noexcept { return control_; }
@@ -127,6 +136,8 @@ private:
 
     mutable std::shared_mutex seg_cache_mu_;
     std::unordered_map<SegmentId, std::shared_ptr<Segment>> seg_cache_;
+    std::unordered_map<SegmentId, std::shared_ptr<SparseIndex>> idx_cache_;
+    std::unordered_map<SegmentId, Sequence> sealed_next_base_cache_;
     std::atomic<bool> closed_{false};
 };
 
