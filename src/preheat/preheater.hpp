@@ -7,6 +7,7 @@
 
 #include <atomic>
 #include <condition_variable>
+#include <deque>
 #include <filesystem>
 #include <mutex>
 #include <optional>
@@ -45,7 +46,8 @@ public:
     void notify_hint() noexcept;
 
 private:
-    void worker_loop();
+    void worker_loop(size_t worker_id);
+    void unpin_from_single_hot_core() noexcept;
     [[nodiscard]] Result<PreheatedCandidate> prepare_candidate(SegmentId target_seg_id);
 
     std::filesystem::path segments_dir_;
@@ -57,13 +59,14 @@ private:
     const ControlBlockHandle* control_ = nullptr;
 
     std::atomic<bool> running_{false};
-    std::thread worker_;
+    std::atomic<bool> turbo_enabled_{false};
+    std::thread worker0_;
+    std::thread worker1_;
 
     std::mutex mu_;
     std::condition_variable cv_;
-    std::condition_variable cv_ready_;
-    bool preparing_ = false;
-    std::optional<PreheatedCandidate> ready_;
+    size_t in_flight_ = 0;
+    std::deque<PreheatedCandidate> ready_queue_;
 };
 
 #else

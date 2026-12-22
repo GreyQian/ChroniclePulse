@@ -16,7 +16,18 @@ namespace chroniclepulse::detail {
 
 namespace {
 std::atomic<uint64_t> g_preheat_nonce{1};
+
+void destroy_candidate_files(PreheatedCandidate& c) noexcept {
+    c.mapping.reset();
+    if (!c.temp_path.empty()) {
+        ::unlink(c.temp_path.c_str());
+    }
+    if (!c.idx_temp_path.empty()) {
+        c.idx_mapping.reset();
+        ::unlink(c.idx_temp_path.c_str());
+    }
 }
+}  // namespace
 
 SegmentPreheater::SegmentPreheater(std::filesystem::path segments_dir,
                                    std::filesystem::path indexes_dir,
@@ -45,52 +56,68 @@ void SegmentPreheater::start() {
     if (!running_.compare_exchange_strong(expected, true, std::memory_order_acq_rel)) {
         return;
     }
-    worker_ = std::thread(&SegmentPreheater::worker_loop, this);
+    worker0_ = std::thread(&SegmentPreheater::worker_loop, this, 0);
 }
 
 void SegmentPreheater::stop() noexcept {
     bool expected = true;
     if (running_.compare_exchange_strong(expected, false, std::memory_order_acq_rel)) {
         cv_.notify_all();
-        cv_ready_.notify_all();
-        if (worker_.joinable()) {
-            worker_.join();
+        if (worker0_.joinable()) {
+            worker0_.join();
+        }
+        std::thread w1;
+        {
+            std::lock_guard<std::mutex> lk(mu_);
+            w1 = std::move(worker1_);
+        }
+        if (w1.joinable()) {
+            w1.join();
         }
     }
     std::lock_guard<std::mutex> lk(mu_);
-    preparing_ = false;
-    if (ready_.has_value()) {
-        ready_->mapping.reset();
-        ::unlink(ready_->temp_path.c_str());
-        if (!ready_->idx_temp_path.empty()) {
-            ready_->idx_mapping.reset();
-            ::unlink(ready_->idx_temp_path.c_str());
-        }
-        ready_.reset();
+    in_flight_ = 0;
+    while (!ready_queue_.empty()) {
+        destroy_candidate_files(ready_queue_.front());
+        ready_queue_.pop_front();
     }
 }
 
 void SegmentPreheater::notify_hint() noexcept {
-    cv_.notify_one();
+    cv_.notify_all();
 }
 
 std::optional<PreheatedCandidate> SegmentPreheater::try_claim(
     SegmentId expected_next_seg_id) noexcept {
-    // Non-blocking try_to_lock: NEVER stall the hot writer thread waiting for background
-    // prefaulting! If preheater is still mid-prefault at >2.5 GiB/s, immediate foreground
-    // fallback (fallocate + mmap without full-segment prefault) completes in ~60-180 us rather
-    // than blocking for 15 ms.
     std::unique_lock<std::mutex> lk(mu_, std::try_to_lock);
-    if (!lk.owns_lock() || !ready_.has_value()) {
+    if (!lk.owns_lock()) {
         return std::nullopt;
     }
-    if (ready_->target_segment_id > expected_next_seg_id) {
+    if (ready_queue_.empty()) {
+        // High-bandwidth stream outpaced single preheater thread: elastically spawn a second
+        // background preheat lane (max 2 buffered candidates) if multiple cores are available!
+        if (expected_next_seg_id >= 1 &&
+            !turbo_enabled_.load(std::memory_order_relaxed) &&
+            running_.load(std::memory_order_acquire) &&
+            ::sysconf(_SC_NPROCESSORS_ONLN) >= 4) {
+            turbo_enabled_.store(true, std::memory_order_release);
+            if (!worker1_.joinable()) {
+                try {
+                    worker1_ = std::thread(&SegmentPreheater::worker_loop, this, 1);
+                } catch (...) {
+                    turbo_enabled_.store(false, std::memory_order_relaxed);
+                }
+            }
+        }
+        lk.unlock();
+        cv_.notify_all();
         return std::nullopt;
     }
-    PreheatedCandidate claimed = std::move(*ready_);
-    ready_.reset();
+
+    PreheatedCandidate claimed = std::move(ready_queue_.front());
+    ready_queue_.pop_front();
     lk.unlock();
-    cv_.notify_one();
+    cv_.notify_all();
     claimed.target_segment_id = expected_next_seg_id;
     return claimed;
 }
@@ -159,39 +186,36 @@ Result<PreheatedCandidate> SegmentPreheater::prepare_candidate(SegmentId target_
                               std::move(idx_cand_path), std::move(idx_mapping)};
 }
 
-void SegmentPreheater::worker_loop() {
-    // If the creator thread pinned itself to a single hot CPU core before opening the queue or
-    // creating an appender, Linux std::thread inherits that 1-CPU affinity mask. Unpin the
-    // background preheater onto other online CPUs so background fallocate/prefault never
-    // preempts the pinned producer hot thread.
-    {
-        cpu_set_t cur;
-        CPU_ZERO(&cur);
-        if (::pthread_getaffinity_np(::pthread_self(), sizeof(cpu_set_t), &cur) == 0 &&
-            CPU_COUNT(&cur) == 1) {
-            long ncpus = ::sysconf(_SC_NPROCESSORS_ONLN);
-            if (ncpus > 1) {
-                cpu_set_t bg;
-                CPU_ZERO(&bg);
-                const long max_cpus = std::min<long>(ncpus, CPU_SETSIZE);
-                for (long c = 0; c < max_cpus; ++c) {
-                    if (!CPU_ISSET(static_cast<size_t>(c), &cur)) {
-                        CPU_SET(static_cast<size_t>(c), &bg);
-                    }
+void SegmentPreheater::unpin_from_single_hot_core() noexcept {
+    cpu_set_t cur;
+    CPU_ZERO(&cur);
+    if (::pthread_getaffinity_np(::pthread_self(), sizeof(cpu_set_t), &cur) == 0 &&
+        CPU_COUNT(&cur) == 1) {
+        long ncpus = ::sysconf(_SC_NPROCESSORS_ONLN);
+        if (ncpus > 1) {
+            cpu_set_t bg;
+            CPU_ZERO(&bg);
+            const long max_cpus = std::min<long>(ncpus, CPU_SETSIZE);
+            for (long c = 0; c < max_cpus; ++c) {
+                if (!CPU_ISSET(static_cast<size_t>(c), &cur)) {
+                    CPU_SET(static_cast<size_t>(c), &bg);
                 }
-                if (CPU_COUNT(&bg) > 0) {
-                    (void)::pthread_setaffinity_np(::pthread_self(), sizeof(cpu_set_t), &bg);
-                }
+            }
+            if (CPU_COUNT(&bg) > 0) {
+                (void)::pthread_setaffinity_np(::pthread_self(), sizeof(cpu_set_t), &bg);
             }
         }
     }
+}
+
+void SegmentPreheater::worker_loop(size_t /*worker_id*/) {
+    unpin_from_single_hot_core();
 
     const double ratio = (config_.trigger_ratio > 0.0 && config_.trigger_ratio <= 1.0)
                              ? config_.trigger_ratio
                              : 0.70;
     const uint64_t trigger_offset =
         static_cast<uint64_t>(static_cast<double>(segment_capacity_) * ratio);
-    // Low-overhead check cadence (default 2 ms instead of 200 us, woken immediately on claim!)
     const auto sleep_dur = std::chrono::microseconds(
         config_.poll_interval_us >= 1000 ? config_.poll_interval_us : 2000);
 
@@ -210,14 +234,12 @@ void SegmentPreheater::worker_loop() {
         bool need_prepare = false;
         {
             std::unique_lock<std::mutex> lk(mu_);
-            if (!ready_.has_value()) {
-                // Respect trigger_offset on segment 0 so tiny single-segment queues never waste
-                // disk/RAM on an unused candidate; once the stream has rolled (active_seg >= 1),
-                // start preheating active_seg + 1 immediately at 0% after claim!
+            const size_t cap = turbo_enabled_.load(std::memory_order_acquire) ? 2U : 1U;
+            if (ready_queue_.size() + in_flight_ < cap) {
                 if (active_seg >= 1 || tail_off >= trigger_offset ||
                     trigger_offset <= kSegmentHeaderSize) {
                     need_prepare = true;
-                    preparing_ = true;
+                    ++in_flight_;
                 }
             }
             if (!need_prepare) {
@@ -230,25 +252,21 @@ void SegmentPreheater::worker_loop() {
 
         auto cand_res = prepare_candidate(active_seg + 1);
         if (cand_res.ok()) {
-            {
-                std::lock_guard<std::mutex> lk(mu_);
-                preparing_ = false;
-                if (!ready_.has_value() && running_.load(std::memory_order_acquire)) {
-                    ready_ = std::move(cand_res.value());
-                } else {
-                    cand_res.value().mapping.reset();
-                    ::unlink(cand_res.value().temp_path.c_str());
-                    if (!cand_res.value().idx_temp_path.empty()) {
-                        cand_res.value().idx_mapping.reset();
-                        ::unlink(cand_res.value().idx_temp_path.c_str());
-                    }
-                }
+            std::lock_guard<std::mutex> lk(mu_);
+            if (in_flight_ > 0) {
+                --in_flight_;
             }
-            cv_ready_.notify_all();
+            const size_t cap = turbo_enabled_.load(std::memory_order_acquire) ? 2U : 1U;
+            if (ready_queue_.size() < cap && running_.load(std::memory_order_acquire)) {
+                ready_queue_.push_back(std::move(cand_res.value()));
+            } else {
+                destroy_candidate_files(cand_res.value());
+            }
         } else {
             std::unique_lock<std::mutex> lk(mu_);
-            preparing_ = false;
-            cv_ready_.notify_all();
+            if (in_flight_ > 0) {
+                --in_flight_;
+            }
             cv_.wait_for(lk, std::chrono::milliseconds(10), [&]() {
                 return !running_.load(std::memory_order_acquire);
             });
