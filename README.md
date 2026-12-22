@@ -48,7 +48,7 @@ The diagram below traces a message end-to-end across off-lock parallel checksum 
 
 <p align="center">
   <a href="docs/p03-report.md">
-    <img width="100%" src="docs/assets/p03-algorithm-en.svg" alt="ChroniclePulse P03 Algorithmic and Micro-Architectural Pipeline">
+    <img width="100%" src="docs/assets/p03-algorithm-en.jpg" alt="ChroniclePulse P03 Algorithmic and Micro-Architectural Pipeline">
   </a>
 </p>
 

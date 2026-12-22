@@ -48,7 +48,7 @@
 
 <p align="center">
   <a href="docs/p03-report.md">
-    <img width="100%" src="docs/assets/p03-algorithm-zh.svg" alt="ChroniclePulse P03 核心算法与微架构零争用流水线">
+    <img width="100%" src="docs/assets/p03-algorithm-zh.jpg" alt="ChroniclePulse P03 核心算法与微架构零争用流水线">
   </a>
 </p>
 
