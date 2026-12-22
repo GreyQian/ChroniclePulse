@@ -31,6 +31,10 @@ struct TailLocation {
     std::shared_ptr<Segment> segment;
 };
 
+struct SegmentPin {
+    std::shared_ptr<Segment> segment;
+};
+
 struct AppenderState {
     bool has_active_reservation = false;
     std::optional<Sequence> last_appended;
@@ -48,6 +52,8 @@ struct TailerState {
     uint64_t current_offset = kSegmentHeaderSize;
     Sequence next_sequence = 0;
     std::shared_ptr<Segment> cached_segment;
+    std::shared_ptr<SegmentPin> cached_pin;
+    size_t metrics_stripe = 0;
 
     bool has_active_view = false;
     WaitStrategy wait_strategy;
@@ -98,8 +104,10 @@ public:
     [[nodiscard]] Status acquire_write_lock_and_recover();
     void release_write_lock() noexcept;
 
-    // Must be called while holding write_mutex! Returns current verified tail location.
-    [[nodiscard]] Result<TailLocation> current_tail_locked();
+    // Must be called while holding write_mutex! Returns current verified tail location,
+    // using appender's thread-local cached_segment on hot path (zero shared_mutex lookup).
+    [[nodiscard]] Result<TailLocation> current_tail_locked(
+        std::shared_ptr<Segment>& appender_cached_seg);
 
     // Ensure current segment fits payload_len; rolls to next segment when enabled (M3).
     [[nodiscard]] Result<TailLocation> ensure_space_for_record_locked(const TailLocation& tail,

@@ -309,9 +309,8 @@ Result<uint64_t> Segment::write_and_commit(uint64_t offset,
     hdr->aux = 0;
     hdr->header_crc32c = compute_record_header_crc(committed_word, sequence, payload_crc, 0);
 
-    // 4. ANTI-GHOST SENTINEL (X01-b): clear next slot's state_word to Empty BEFORE releasing
+    // 4. ANTI-GHOST SENTINEL (X01-b): clear next slot's 8-byte state_word to Empty BEFORE releasing
     //    current slot as Committed. Guaranteed safe because can_fit_record reserved kSealReserveSize.
-    std::memset(mapping_.mutable_data() + next_offset, 0, sizeof(RecordHeader));
     store_state_relaxed(next_offset, make_state_word(RecordState::Empty, 0, 0));
 
     CP_FAULT_POINT(WriteBeforeCommit);
@@ -357,7 +356,6 @@ Result<uint64_t> Segment::finish_in_place_commit(uint64_t offset,
     hdr->header_crc32c = compute_record_header_crc(committed_word, sequence, payload_crc, 0);
 
     // Clear next slot sentinel before release commit (X01-b)
-    std::memset(mapping_.mutable_data() + next_offset, 0, sizeof(RecordHeader));
     store_state_relaxed(next_offset, make_state_word(RecordState::Empty, 0, 0));
 
     CP_FAULT_POINT(WriteBeforeCommit);

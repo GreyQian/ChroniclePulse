@@ -571,18 +571,25 @@ void QueueImpl::release_write_lock() noexcept {
     control_.unlock_write();
 }
 
-Result<TailLocation> QueueImpl::current_tail_locked() {
+Result<TailLocation> QueueImpl::current_tail_locked(
+    std::shared_ptr<Segment>& appender_cached_seg) {
     const ControlBlock* cb = control_.block();
     SegmentId seg_id = cb->active_segment_id;
     uint64_t offset = cb->tail_offset;
     Sequence next_seq = cb->published_seq_end;
     uint64_t prev_off = cb->prev_record_offset;
 
+    if (appender_cached_seg && appender_cached_seg->segment_id() == seg_id &&
+        appender_cached_seg->writable()) {
+        return TailLocation{seg_id, offset, next_seq, prev_off, appender_cached_seg};
+    }
+
     auto seg_res = get_or_open_segment(seg_id, true);
     if (!seg_res) {
         return seg_res.status();
     }
-    return TailLocation{seg_id, offset, next_seq, prev_off, seg_res.value()};
+    appender_cached_seg = seg_res.value();
+    return TailLocation{seg_id, offset, next_seq, prev_off, appender_cached_seg};
 }
 
 Result<TailLocation> QueueImpl::ensure_space_for_record_locked(const TailLocation& tail,
@@ -971,6 +978,7 @@ Result<Tailer> Queue::subscribe(const SubscribeOptions& options) {
 
     auto state = std::make_shared<detail::TailerState>();
     state->wait_strategy = WaitStrategy(options.wait_strategy);
+    state->metrics_stripe = impl_->metrics().alloc_reader_stripe();
 
     if (options.name.has_value()) {
         if (impl_->is_read_only()) {

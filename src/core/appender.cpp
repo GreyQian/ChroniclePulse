@@ -5,31 +5,16 @@
 
 namespace chroniclepulse {
 
-struct WriteReservation::LockGuard {
-    std::shared_ptr<detail::QueueImpl> queue;
-    bool locked = false;
-
-    LockGuard(std::shared_ptr<detail::QueueImpl> q, bool l)
-        : queue(std::move(q)), locked(l) {}
-    ~LockGuard() { unlock(); }
-
-    void unlock() noexcept {
-        if (locked && queue) {
-            queue->release_write_lock();
-            locked = false;
-        }
-    }
-};
-
 WriteReservation::WriteReservation(WriteReservation&& other) noexcept
     : queue_(std::move(other.queue_)),
       appender_state_(std::move(other.appender_state_)),
       segment_(std::move(other.segment_)),
-      lock_guard_(std::move(other.lock_guard_)),
       record_offset_(other.record_offset_),
       sequence_(other.sequence_),
       buffer_(other.buffer_),
+      lock_held_(other.lock_held_),
       active_(other.active_) {
+    other.lock_held_ = false;
     other.active_ = false;
     other.sequence_ = kInvalidSequence;
     other.buffer_ = {};
@@ -41,11 +26,12 @@ WriteReservation& WriteReservation::operator=(WriteReservation&& other) noexcept
         queue_ = std::move(other.queue_);
         appender_state_ = std::move(other.appender_state_);
         segment_ = std::move(other.segment_);
-        lock_guard_ = std::move(other.lock_guard_);
         record_offset_ = other.record_offset_;
         sequence_ = other.sequence_;
         buffer_ = other.buffer_;
+        lock_held_ = other.lock_held_;
         active_ = other.active_;
+        other.lock_held_ = false;
         other.active_ = false;
         other.sequence_ = kInvalidSequence;
         other.buffer_ = {};
@@ -70,10 +56,10 @@ void WriteReservation::abort() noexcept {
     }
     if (queue_) {
         queue_->metrics().inc_reserve_aborts();
-    }
-    if (lock_guard_) {
-        lock_guard_->unlock();
-        lock_guard_.reset();
+        if (lock_held_) {
+            queue_->release_write_lock();
+            lock_held_ = false;
+        }
     }
     if (appender_state_) {
         appender_state_->has_active_reservation = false;
@@ -107,11 +93,10 @@ Result<Sequence> WriteReservation::commit(size_t actual_size) {
     const uint64_t next_offset = commit_res.value();
     const Sequence committed_seq = sequence_;
 
-    // After atomic commit point: slot is published! Clear active state cleanly even if fault fires.
     auto cleanup_after_commit = [&]() noexcept {
-        if (lock_guard_) {
-            lock_guard_->unlock();
-            lock_guard_.reset();
+        if (lock_held_ && queue_) {
+            queue_->release_write_lock();
+            lock_held_ = false;
         }
         if (appender_state_) {
             appender_state_->has_active_reservation = false;
@@ -220,7 +205,7 @@ Result<Sequence> Appender::append(ByteSpan payload) {
         }
     };
 
-    auto tail_res = queue_->current_tail_locked();
+    auto tail_res = queue_->current_tail_locked(state_->cached_segment);
     if (!tail_res) {
         unlock_if_held();
         queue_->metrics().inc_append_errors();
@@ -334,21 +319,22 @@ Result<WriteReservation> Appender::reserve(size_t payload_size) {
         return lock_st;
     }
 
-    auto guard = std::make_unique<WriteReservation::LockGuard>(queue_, true);
-
-    auto tail_res = queue_->current_tail_locked();
+    auto tail_res = queue_->current_tail_locked(state_->cached_segment);
     if (!tail_res) {
+        queue_->release_write_lock();
         queue_->metrics().inc_append_errors();
         return tail_res.status();
     }
     detail::TailLocation tail = std::move(tail_res.value());
     if (tail.next_sequence == kInvalidSequence) {
+        queue_->release_write_lock();
         queue_->metrics().inc_append_errors();
         return Status::Error(ErrorCode::SequenceExhausted, "sequence space exhausted");
     }
 
     auto ready_res = queue_->ensure_space_for_record_locked(tail, payload_size);
     if (!ready_res) {
+        queue_->release_write_lock();
         queue_->metrics().inc_append_errors();
         return ready_res.status();
     }
@@ -360,10 +346,10 @@ Result<WriteReservation> Appender::reserve(size_t payload_size) {
     res.queue_ = queue_;
     res.appender_state_ = state_;
     res.segment_ = tail.segment;
-    res.lock_guard_ = std::move(guard);
     res.record_offset_ = tail.offset;
     res.sequence_ = tail.next_sequence;
     res.buffer_ = buf;
+    res.lock_held_ = true;
     res.active_ = true;
     state_->has_active_reservation = true;
     return res;
@@ -416,7 +402,7 @@ BatchResult Appender::append_batch(std::span<const ByteSpan> payloads,
         return out;
     }
 
-    auto tail_res = queue_->current_tail_locked();
+    auto tail_res = queue_->current_tail_locked(state_->cached_segment);
     if (!tail_res) {
         queue_->release_write_lock();
         out.status = tail_res.status();

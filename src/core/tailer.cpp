@@ -9,7 +9,7 @@
 namespace chroniclepulse {
 
 ReadView::ReadView(ReadView&& other) noexcept
-    : segment_(std::move(other.segment_)),
+    : segment_pin_(std::move(other.segment_pin_)),
       tailer_state_(std::move(other.tailer_state_)),
       sequence_(other.sequence_),
       segment_id_(other.segment_id_),
@@ -27,7 +27,7 @@ ReadView& ReadView::operator=(ReadView&& other) noexcept {
         if (valid_ && !advanced_ && tailer_state_) {
             tailer_state_->has_active_view = false;
         }
-        segment_ = std::move(other.segment_);
+        segment_pin_ = std::move(other.segment_pin_);
         tailer_state_ = std::move(other.tailer_state_);
         sequence_ = other.sequence_;
         segment_id_ = other.segment_id_;
@@ -99,6 +99,11 @@ Result<ReadView> Tailer::poll() {
                 return seg_res.status();
             }
             state_->cached_segment = seg_res.value();
+            state_->cached_pin = std::make_shared<detail::SegmentPin>(
+                detail::SegmentPin{state_->cached_segment});
+        } else if (!state_->cached_pin || state_->cached_pin->segment != state_->cached_segment) {
+            state_->cached_pin = std::make_shared<detail::SegmentPin>(
+                detail::SegmentPin{state_->cached_segment});
         }
 
         auto slot = state_->cached_segment->inspect_slot(
@@ -106,7 +111,7 @@ Result<ReadView> Tailer::poll() {
 
         if (slot.kind == detail::ReadRecordResult::Kind::Committed) {
             ReadView view;
-            view.segment_ = state_->cached_segment;
+            view.segment_pin_ = state_->cached_pin;
             view.tailer_state_ = state_;
             view.sequence_ = slot.sequence;
             view.segment_id_ = state_->current_segment_id;
@@ -115,7 +120,7 @@ Result<ReadView> Tailer::poll() {
             view.valid_ = true;
             view.advanced_ = false;
             state_->has_active_view = true;
-            queue_->metrics().inc_poll_hits(slot.payload.size());
+            queue_->metrics().inc_poll_hits(state_->metrics_stripe, slot.payload.size());
             return view;
         }
 
@@ -129,13 +134,15 @@ Result<ReadView> Tailer::poll() {
                                      "sealed next_base_sequence does not match next segment header");
             }
             state_->cached_segment = next_seg.value();
+            state_->cached_pin = std::make_shared<detail::SegmentPin>(
+                detail::SegmentPin{state_->cached_segment});
             state_->current_segment_id = slot.sealed.next_segment_id;
             state_->current_offset = kSegmentHeaderSize;
             continue;
         }
 
         if (slot.kind == detail::ReadRecordResult::Kind::NoData) {
-            queue_->metrics().inc_poll_empty();
+            queue_->metrics().inc_poll_empty(state_->metrics_stripe);
             return Status::Error(ErrorCode::NoData);
         }
 
@@ -144,18 +151,67 @@ Result<ReadView> Tailer::poll() {
 }
 
 Result<Sequence> Tailer::poll_copy(std::vector<std::byte>& out_payload) {
-    auto view_res = poll();
-    if (!view_res) {
-        return view_res.status();
+    if (!valid()) {
+        return Status::Error(ErrorCode::InvalidArgument, "tailer is not valid");
     }
-    ReadView view = std::move(view_res.value());
-    out_payload.resize(view.size());
-    if (!out_payload.empty()) {
-        std::memcpy(out_payload.data(), view.payload().data(), view.size());
+    if (state_->has_active_view) {
+        return Status::Error(ErrorCode::ActiveView,
+                             "cannot poll_copy while a previous ReadView is still active");
     }
-    const Sequence seq = view.sequence();
-    view.advance();
-    return seq;
+
+    const bool verify_crc = (queue_->config().checksum_mode == ChecksumMode::Crc32c);
+    const uint64_t max_len = queue_->config().max_message_size;
+
+    while (true) {
+        if (!state_->cached_segment ||
+            state_->cached_segment->segment_id() != state_->current_segment_id) {
+            auto seg_res = queue_->get_or_open_segment(state_->current_segment_id, false);
+            if (!seg_res) {
+                return seg_res.status();
+            }
+            state_->cached_segment = seg_res.value();
+            state_->cached_pin = std::make_shared<detail::SegmentPin>(
+                detail::SegmentPin{state_->cached_segment});
+        }
+
+        auto slot = state_->cached_segment->inspect_slot(
+            state_->current_offset, state_->next_sequence, max_len, verify_crc);
+
+        if (slot.kind == detail::ReadRecordResult::Kind::Committed) {
+            out_payload.resize(slot.payload.size());
+            if (!slot.payload.empty()) {
+                std::memcpy(out_payload.data(), slot.payload.data(), slot.payload.size());
+            }
+            state_->current_offset = slot.next_offset;
+            state_->next_sequence = slot.sequence + 1;
+            queue_->metrics().inc_poll_hits(state_->metrics_stripe, slot.payload.size());
+            return slot.sequence;
+        }
+
+        if (slot.kind == detail::ReadRecordResult::Kind::Sealed) {
+            auto next_seg = queue_->get_or_open_segment(slot.sealed.next_segment_id, false);
+            if (!next_seg) {
+                return next_seg.status();
+            }
+            if (next_seg.value()->base_sequence() != slot.sealed.next_base_sequence) {
+                return Status::Error(ErrorCode::CorruptedData,
+                                     "sealed next_base_sequence does not match next segment header");
+            }
+            state_->cached_segment = next_seg.value();
+            state_->cached_pin = std::make_shared<detail::SegmentPin>(
+                detail::SegmentPin{state_->cached_segment});
+            state_->current_segment_id = slot.sealed.next_segment_id;
+            state_->current_offset = kSegmentHeaderSize;
+            continue;
+        }
+
+        if (slot.kind == detail::ReadRecordResult::Kind::NoData) {
+            queue_->metrics().inc_poll_empty(state_->metrics_stripe);
+            return Status::Error(ErrorCode::NoData);
+        }
+
+        return slot.error;
+    }
 }
 
 Result<ReadView> Tailer::poll_wait(std::chrono::nanoseconds timeout) {

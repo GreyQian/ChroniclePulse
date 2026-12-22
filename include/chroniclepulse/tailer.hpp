@@ -15,6 +15,7 @@ namespace chroniclepulse {
 namespace detail {
 class QueueImpl;
 class Segment;
+struct SegmentPin;
 struct TailerState;
 }  // namespace detail
 
@@ -44,7 +45,7 @@ public:
 private:
     friend class Tailer;
 
-    std::shared_ptr<detail::Segment> segment_;
+    std::shared_ptr<detail::SegmentPin> segment_pin_;
     std::shared_ptr<detail::TailerState> tailer_state_;
     Sequence sequence_ = kInvalidSequence;
     SegmentId segment_id_ = kInvalidSegmentId;

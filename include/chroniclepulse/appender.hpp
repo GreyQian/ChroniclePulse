@@ -46,15 +46,14 @@ public:
 
 private:
     friend class Appender;
-    struct LockGuard;
 
     std::shared_ptr<detail::QueueImpl> queue_;
     std::shared_ptr<detail::AppenderState> appender_state_;
     std::shared_ptr<detail::Segment> segment_;
-    std::unique_ptr<LockGuard> lock_guard_;
     uint64_t record_offset_ = 0;
     Sequence sequence_ = kInvalidSequence;
     MutableByteSpan buffer_{};
+    bool lock_held_ = false;
     bool active_ = false;
 };
 
