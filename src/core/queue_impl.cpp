@@ -493,6 +493,19 @@ Status QueueImpl::recover_tail_after_owner_dead_locked() {
     }
 
     control_.store_tail_hints(seg_id, offset, expected_seq, prev_offset);
+    if (config_.enable_sparse_index) {
+        auto idx_path = indexes_dir_ / index_filename(seg_id);
+        std::error_code ec;
+        if (!std::filesystem::exists(idx_path, ec)) {
+            auto idx_res = SparseIndex::rebuild_from_segment(
+                indexes_dir_, queue_id_, *seg, config_.index_spacing,
+                config_.max_message_size, verify_crc);
+            if (idx_res.ok()) {
+                std::unique_lock<std::shared_mutex> lk(seg_cache_mu_);
+                idx_cache_[seg_id] = idx_res.value();
+            }
+        }
+    }
     auto mc = control_.mark_consistent();
     if (!mc.ok()) {
         return mc;

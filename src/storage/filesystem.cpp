@@ -215,6 +215,10 @@ Status create_directory_if_missing(const std::filesystem::path& dir) {
         return Status::Ok();
     }
     if (!std::filesystem::create_directories(dir, ec) && ec) {
+        std::error_code ec2;
+        if (std::filesystem::is_directory(dir, ec2)) {
+            return Status::Ok();
+        }
         return Status::Error(errno_to_error_code(ec.value()),
                              "create_directories failed for " + dir.string(),
                              ec.value());
