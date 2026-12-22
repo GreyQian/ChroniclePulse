@@ -1,0 +1,78 @@
+name: ChroniclePulse Phase 1 CI
+
+on:
+  push:
+    branches: [ main, "feature/**" ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: gcc12-cpp20-debug-asan
+            cxx: g++-12
+            std: 20
+            build_type: Debug
+            sanitizer: asan_ubsan
+            fault_injection: ON
+          - name: gcc12-cpp23-release
+            cxx: g++-12
+            std: 23
+            build_type: Release
+            sanitizer: none
+            fault_injection: ON
+          - name: gcc12-cpp20-tsan
+            cxx: g++-12
+            std: 20
+            build_type: RelWithDebInfo
+            sanitizer: tsan
+            fault_injection: OFF
+          - name: gcc12-cpp20-core-only
+            cxx: g++-12
+            std: 20
+            build_type: Release
+            sanitizer: none
+            fault_injection: OFF
+            core_only: true
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-12 cmake ninja-build
+
+      - name: Configure
+        run: |
+          if [ "${{ matrix.core_only }}" = "true" ]; then
+            cmake -S . -B build -G Ninja \
+              -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} \
+              -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
+              -DCHRONICLEPULSE_CXX_STANDARD=${{ matrix.std }} \
+              -DCHRONICLEPULSE_ENABLE_PREHEATER=OFF \
+              -DCHRONICLEPULSE_ENABLE_METRICS=OFF \
+              -DCHRONICLEPULSE_ENABLE_BATCH=OFF \
+              -DCHRONICLEPULSE_BUILD_TESTS=OFF \
+              -DCHRONICLEPULSE_BUILD_BENCHMARKS=OFF \
+              -DCHRONICLEPULSE_BUILD_EXAMPLES=OFF \
+              -DCHRONICLEPULSE_BUILD_TOOLS=OFF
+          else
+            cmake -S . -B build -G Ninja \
+              -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} \
+              -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
+              -DCHRONICLEPULSE_CXX_STANDARD=${{ matrix.std }} \
+              -DCHRONICLEPULSE_SANITIZER=${{ matrix.sanitizer }} \
+              -DCHRONICLEPULSE_ENABLE_FAULT_INJECTION=${{ matrix.fault_injection }}
+          fi
+
+      - name: Build
+        run: cmake --build build -j
+
+      - name: Run CTest
+        if: ${{ !matrix.core_only }}
+        run: ctest --test-dir build --output-on-failure

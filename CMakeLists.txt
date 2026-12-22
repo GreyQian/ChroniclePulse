@@ -1,0 +1,143 @@
+cmake_minimum_required(VERSION 3.20)
+
+project(ChroniclePulse
+    VERSION 0.1.0
+    DESCRIPTION "Linux C++20/23 append-only MPMC broadcast message queue"
+    LANGUAGES CXX
+)
+
+# Enforce Linux platform for Phase 1
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    message(FATAL_ERROR "ChroniclePulse Phase 1 requires Linux (detected: ${CMAKE_SYSTEM_NAME})")
+endif()
+
+# C++ standard option (20 or 23)
+set(CHRONICLEPULSE_CXX_STANDARD "20" CACHE STRING "C++ standard (20 or 23)")
+set_property(CACHE CHRONICLEPULSE_CXX_STANDARD PROPERTY STRINGS "20" "23")
+if(NOT CHRONICLEPULSE_CXX_STANDARD STREQUAL "20" AND NOT CHRONICLEPULSE_CXX_STANDARD STREQUAL "23")
+    message(FATAL_ERROR "CHRONICLEPULSE_CXX_STANDARD must be 20 or 23")
+endif()
+
+set(CMAKE_CXX_STANDARD ${CHRONICLEPULSE_CXX_STANDARD})
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+# Modularity & trimmability options (F05, M7)
+option(CHRONICLEPULSE_ENABLE_PREHEATER "Enable optional background segment preheater" ON)
+option(CHRONICLEPULSE_ENABLE_METRICS "Enable optional lightweight metrics counters" ON)
+option(CHRONICLEPULSE_ENABLE_BATCH "Enable optional batch append API" ON)
+option(CHRONICLEPULSE_ENABLE_FAULT_INJECTION "Enable test pause/fault injection hooks (OFF for production/benchmarks)" OFF)
+option(CHRONICLEPULSE_NATIVE_ARCH "Enable -march=native in Release builds" OFF)
+
+# Sanitizer options
+set(CHRONICLEPULSE_SANITIZER "none" CACHE STRING "Sanitizer mode: none, asan_ubsan, tsan")
+set_property(CACHE CHRONICLEPULSE_SANITIZER PROPERTY STRINGS "none" "asan_ubsan" "tsan")
+
+# Target toggles (core-only build disables all of these)
+option(CHRONICLEPULSE_BUILD_TESTS "Build unit, integration, IPC, and fault tests" ON)
+option(CHRONICLEPULSE_BUILD_BENCHMARKS "Build benchmark tools" ON)
+option(CHRONICLEPULSE_BUILD_EXAMPLES "Build usage examples" ON)
+option(CHRONICLEPULSE_BUILD_TOOLS "Build CLI diagnostic tools" ON)
+
+find_package(Threads REQUIRED)
+
+# Common compiler warning & optimization interface target
+add_library(chroniclepulse_build_options INTERFACE)
+target_compile_options(chroniclepulse_build_options INTERFACE
+    -Wall
+    -Wextra
+    -Wpedantic
+    -Wconversion
+    -Wsign-conversion
+    -Wshadow
+    -Wformat=2
+    -Wnon-virtual-dtor
+    -Woverloaded-virtual
+)
+
+if(CMAKE_BUILD_TYPE STREQUAL "Release" OR CMAKE_BUILD_TYPE STREQUAL "RelWithDebInfo")
+    target_compile_options(chroniclepulse_build_options INTERFACE -O3)
+    if(CHRONICLEPULSE_NATIVE_ARCH)
+        target_compile_options(chroniclepulse_build_options INTERFACE -march=native)
+    endif()
+endif()
+
+if(CHRONICLEPULSE_SANITIZER STREQUAL "asan_ubsan")
+    target_compile_options(chroniclepulse_build_options INTERFACE -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(chroniclepulse_build_options INTERFACE -fsanitize=address,undefined)
+elseif(CHRONICLEPULSE_SANITIZER STREQUAL "tsan")
+    target_compile_options(chroniclepulse_build_options INTERFACE -fsanitize=thread -fno-omit-frame-pointer)
+    target_link_options(chroniclepulse_build_options INTERFACE -fsanitize=thread)
+elseif(NOT CHRONICLEPULSE_SANITIZER STREQUAL "none")
+    message(FATAL_ERROR "Invalid CHRONICLEPULSE_SANITIZER: ${CHRONICLEPULSE_SANITIZER}")
+endif()
+
+# Core library sources
+set(CHRONICLEPULSE_CORE_SOURCES
+    src/core/types.cpp
+    src/storage/crc32c.cpp
+    src/platform/platform_probe.cpp
+)
+
+add_library(chroniclepulse_core STATIC ${CHRONICLEPULSE_CORE_SOURCES})
+add_library(chroniclepulse::core ALIAS chroniclepulse_core)
+
+target_include_directories(chroniclepulse_core
+    PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<INSTALL_INTERFACE:include>
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+target_link_libraries(chroniclepulse_core
+    PUBLIC
+        Threads::Threads
+    PRIVATE
+        chroniclepulse_build_options
+)
+
+target_compile_definitions(chroniclepulse_core
+    PUBLIC
+        CHRONICLEPULSE_ENABLE_PREHEATER=$<BOOL:${CHRONICLEPULSE_ENABLE_PREHEATER}>
+        CHRONICLEPULSE_ENABLE_METRICS=$<BOOL:${CHRONICLEPULSE_ENABLE_METRICS}>
+        CHRONICLEPULSE_ENABLE_BATCH=$<BOOL:${CHRONICLEPULSE_ENABLE_BATCH}>
+        CHRONICLEPULSE_ENABLE_FAULT_INJECTION=$<BOOL:${CHRONICLEPULSE_ENABLE_FAULT_INJECTION}>
+)
+
+# Enable SSE4.2 CRC32C intrinsic on x86_64 if supported by compiler
+include(CheckCXXCompilerFlag)
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+    check_cxx_compiler_flag("-msse4.2" COMPILER_SUPPORTS_SSE42)
+    if(COMPILER_SUPPORTS_SSE42)
+        set_source_files_properties(src/storage/crc32c.cpp PROPERTIES COMPILE_OPTIONS "-msse4.2")
+        target_compile_definitions(chroniclepulse_core PRIVATE CHRONICLEPULSE_HAS_SSE42_CRC32C=1)
+    endif()
+endif()
+
+if(CHRONICLEPULSE_BUILD_TOOLS)
+    add_executable(cp_probe tools/cp_probe.cpp)
+    target_link_libraries(cp_probe PRIVATE chroniclepulse_core chroniclepulse_build_options)
+endif()
+
+if(CHRONICLEPULSE_BUILD_TESTS)
+    enable_testing()
+
+    add_executable(f01_probe_worker tests/ipc/f01_probe_worker.cpp)
+    target_link_libraries(f01_probe_worker PRIVATE chroniclepulse_core chroniclepulse_build_options)
+
+    add_executable(test_f01_platform tests/unit/test_f01_platform.cpp)
+    target_link_libraries(test_f01_platform PRIVATE chroniclepulse_core chroniclepulse_build_options)
+    target_include_directories(test_f01_platform PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_compile_definitions(test_f01_platform PRIVATE
+        CP_F01_WORKER_PATH="$<TARGET_FILE:f01_probe_worker>"
+    )
+    add_dependencies(test_f01_platform f01_probe_worker)
+
+    if(CHRONICLEPULSE_SANITIZER STREQUAL "tsan")
+        add_test(NAME F01_PlatformAndIPC COMMAND setarch ${CMAKE_SYSTEM_PROCESSOR} -R $<TARGET_FILE:test_f01_platform>)
+    else()
+        add_test(NAME F01_PlatformAndIPC COMMAND $<TARGET_FILE:test_f01_platform>)
+    endif()
+endif()
