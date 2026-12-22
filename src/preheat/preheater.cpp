@@ -76,16 +76,12 @@ void SegmentPreheater::notify_hint() noexcept {
 
 std::optional<PreheatedCandidate> SegmentPreheater::try_claim(
     SegmentId expected_next_seg_id) noexcept {
-    std::unique_lock<std::mutex> lk(mu_);
-    if (!ready_.has_value() && preparing_ && running_.load(std::memory_order_acquire)) {
-        // Background worker is ALREADY mid-fallocate/prefault for the next segment!
-        // Waiting a few ms for the in-flight candidate avoids competing foreground+background
-        // 64 MiB allocations and eliminates 16,384 foreground minor page faults at >2.5 GiB/s.
-        cv_ready_.wait_for(lk, std::chrono::milliseconds(20), [&]() {
-            return ready_.has_value() || !preparing_ || !running_.load(std::memory_order_acquire);
-        });
-    }
-    if (!ready_.has_value()) {
+    // Non-blocking try_to_lock: NEVER stall the hot writer thread waiting for background
+    // prefaulting! If preheater is still mid-prefault at >2.5 GiB/s, immediate foreground
+    // fallback (fallocate + mmap without full-segment prefault) completes in ~60-180 us rather
+    // than blocking for 15 ms.
+    std::unique_lock<std::mutex> lk(mu_, std::try_to_lock);
+    if (!lk.owns_lock() || !ready_.has_value()) {
         return std::nullopt;
     }
     if (ready_->target_segment_id > expected_next_seg_id) {

@@ -78,6 +78,13 @@ public:
 
     // Atomic state_word accessors (must be 8-byte aligned and in [kSegmentHeaderSize, capacity - 32]).
     [[nodiscard]] uint64_t load_state_acquire(uint64_t offset) const noexcept;
+    [[nodiscard]] const uint64_t* state_word_ptr(uint64_t offset) const noexcept {
+        if (offset < kSegmentHeaderSize || (offset % kRecordAlignment) != 0 ||
+            offset + sizeof(RecordHeader) > header_.segment_capacity) [[unlikely]] {
+            return nullptr;
+        }
+        return &header_at(offset)->state_word;
+    }
     void store_state_release(uint64_t offset, uint64_t word) noexcept;
     void store_state_relaxed(uint64_t offset, uint64_t word) noexcept;
 

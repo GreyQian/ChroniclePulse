@@ -286,7 +286,12 @@ Result<ReadView> Tailer::poll_wait(std::chrono::nanoseconds timeout) {
             return Status::Error(ErrorCode::NoData);
         }
 
-        if (!state_->wait_strategy.step_nonblocking()) {
+        const uint64_t* slot_ptr =
+            (state_->cached_segment &&
+             state_->cached_segment->segment_id() == state_->current_segment_id)
+                ? state_->cached_segment->state_word_ptr(state_->current_offset)
+                : nullptr;
+        if (!state_->wait_strategy.step_nonblocking(slot_ptr)) {
             continue;
         }
 

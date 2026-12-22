@@ -15,8 +15,12 @@ public:
 
     void reset() noexcept;
 
-    // Spin or yield step. Returns true if the caller should proceed to futex sleep.
-    [[nodiscard]] bool step_nonblocking() noexcept;
+    // Spin, hardware UMONITOR/UMWAIT/TPAUSE, or yield step.
+    // `monitored_addr` optionally points to the target 64-bit state_word being awaited.
+    // Returns true if the caller should proceed to futex sleep.
+    [[nodiscard]] bool step_nonblocking(const uint64_t* monitored_state_word = nullptr) noexcept;
+
+    [[nodiscard]] static bool has_waitpkg_support() noexcept;
 
     // Cross-process Linux FUTEX_WAIT with bounded timeout.
     static void futex_wait(std::atomic<uint32_t>* futex_word,

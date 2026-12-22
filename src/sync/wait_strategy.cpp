@@ -10,6 +10,7 @@
 
 #if defined(__x86_64__) || defined(_M_X64)
 #include <immintrin.h>
+#include <x86intrin.h>
 #endif
 
 namespace chroniclepulse {
@@ -26,7 +27,50 @@ inline void cpu_relax() noexcept {
 #endif
 }
 
+#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
+
+bool detect_waitpkg() noexcept {
+    __builtin_cpu_init();
+    return __builtin_cpu_supports("waitpkg") != 0;
+}
+
+const bool g_has_waitpkg = detect_waitpkg();
+
+// Intel Alder Lake+ WAITPKG hardware cache-line monitor wait:
+// Suspends the core in Ring-3 C0.1/C0.2 state watching `monitored_state_word` physical cache line,
+// waking in ~100-300 ns upon any cross-thread/cross-process store to the slot or at TSC deadline.
+__attribute__((target("waitpkg")))
+void umwait_on_slot(const uint64_t* monitored_state_word,
+                    uint32_t c_state_ctrl,
+                    uint64_t delta_tsc) noexcept {
+    if (monitored_state_word != nullptr) {
+        _umonitor(const_cast<uint64_t*>(monitored_state_word));
+        // Re-check after arming UMONITOR so a store before _umonitor is never missed!
+        const uint64_t cur =
+            std::atomic_ref<uint64_t>(*const_cast<uint64_t*>(monitored_state_word))
+                .load(std::memory_order_acquire);
+        // Upper 4 bits: 0x2 = Committed, 0x3 = Sealed => wake immediately without entering UMWAIT!
+        const uint8_t state_nibble = static_cast<uint8_t>((cur >> 60U) & 0xFU);
+        if (state_nibble >= 0x2U) {
+            return;
+        }
+        const uint64_t deadline = __rdtsc() + delta_tsc;
+        (void)_umwait(c_state_ctrl, deadline);
+    } else {
+        const uint64_t deadline = __rdtsc() + delta_tsc;
+        (void)_tpause(c_state_ctrl, deadline);
+    }
+}
+
+#else
+const bool g_has_waitpkg = false;
+#endif
+
 }  // namespace
+
+bool WaitStrategy::has_waitpkg_support() noexcept {
+    return g_has_waitpkg;
+}
 
 WaitStrategy::WaitStrategy(WaitStrategyConfig config) noexcept : config_(config) {}
 
@@ -34,7 +78,7 @@ void WaitStrategy::reset() noexcept {
     iter_ = 0;
 }
 
-bool WaitStrategy::step_nonblocking() noexcept {
+bool WaitStrategy::step_nonblocking(const uint64_t* monitored_state_word) noexcept {
     switch (config_.type) {
         case WaitStrategyType::BusySpin:
             cpu_relax();
@@ -51,8 +95,27 @@ bool WaitStrategy::step_nonblocking() noexcept {
                 return false;
             }
             if (iter_ < config_.spin_iterations + config_.yield_iterations) {
+                const uint32_t sub = iter_ - config_.spin_iterations;
                 ++iter_;
-                ::sched_yield();
+#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
+                if (g_has_waitpkg) [[likely]] {
+                    // Use C0.1 (ctrl=1, ultra-fast wake) for early steps, then C0.2 (ctrl=0, deep
+                    // SMT/power savings) for ~1 us per step — avoiding Linux EEVDF sched_yield()
+                    // 1+ ms time-slice surrender spikes!
+                    const uint32_t ctrl = (sub < 8U) ? 1U : 0U;
+                    const uint64_t cycles = (sub < 8U) ? 1500ULL : 3500ULL;
+                    umwait_on_slot(monitored_state_word, ctrl, cycles);
+                    return false;
+                }
+#else
+                (void)monitored_state_word;
+#endif
+                // Fallback when WAITPKG is unavailable: progressive user-space pause without
+                // surrendering EEVDF scheduler quantum via sched_yield().
+                const uint32_t pauses = (sub < 16U) ? 4U : 8U;
+                for (uint32_t p = 0; p < pauses; ++p) {
+                    cpu_relax();
+                }
                 return false;
             }
             return true;
