@@ -282,11 +282,60 @@ if(CHRONICLEPULSE_BUILD_TESTS)
         add_test(NAME M7_OptimizationsAndCounterExamples COMMAND $<TARGET_FILE:test_m7_optimizations>)
     endif()
 
-    # CTest labels for fast/integration/ipc/fault/stress grouping (M6.1)
-    set_tests_properties(F01_PlatformAndIPC M2_F02_SingleSegmentAndPublishWindow PROPERTIES LABELS "fast;unit")
+    # V01: Differential CRC32C (3-way PCLMULQDQ vs software) & Raw On-Disk Binary Protocol Audit
+    add_executable(test_v01_crc_and_binary_protocol tests/verification/test_v01_crc_and_binary_protocol.cpp)
+    target_link_libraries(test_v01_crc_and_binary_protocol PRIVATE chroniclepulse_core chroniclepulse_build_options)
+    target_include_directories(test_v01_crc_and_binary_protocol PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    if(CHRONICLEPULSE_SANITIZER STREQUAL "tsan")
+        add_test(NAME V01_CrcAndBinaryProtocolAudit COMMAND setarch ${CMAKE_SYSTEM_PROCESSOR} -R $<TARGET_FILE:test_v01_crc_and_binary_protocol>)
+    else()
+        add_test(NAME V01_CrcAndBinaryProtocolAudit COMMAND $<TARGET_FILE:test_v01_crc_and_binary_protocol>)
+    endif()
+
+    # V02: Stateful Reference-Model Property-Based Verification (13,000+ randomized transitions)
+    add_executable(test_v02_stateful_model_property tests/verification/test_v02_stateful_model_property.cpp)
+    target_link_libraries(test_v02_stateful_model_property PRIVATE chroniclepulse_core chroniclepulse_build_options)
+    target_include_directories(test_v02_stateful_model_property PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    if(CHRONICLEPULSE_SANITIZER STREQUAL "tsan")
+        add_test(NAME V02_StatefulModelPropertyCheck COMMAND setarch ${CMAKE_SYSTEM_PROCESSOR} -R $<TARGET_FILE:test_v02_stateful_model_property>)
+    else()
+        add_test(NAME V02_StatefulModelPropertyCheck COMMAND $<TARGET_FILE:test_v02_stateful_model_property>)
+    endif()
+
+    # V03: Sweep-Line Real-Time Linearizability, BiasedPin Cross-Thread Lifetime & Metrics Overflow
+    add_executable(test_v03_linearizability_and_lifetime tests/verification/test_v03_linearizability_and_lifetime.cpp)
+    target_link_libraries(test_v03_linearizability_and_lifetime PRIVATE chroniclepulse_core chroniclepulse_build_options)
+    target_include_directories(test_v03_linearizability_and_lifetime PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    if(CHRONICLEPULSE_SANITIZER STREQUAL "tsan")
+        add_test(NAME V03_LinearizabilityLifetimeAndMetrics COMMAND setarch ${CMAKE_SYSTEM_PROCESSOR} -R $<TARGET_FILE:test_v03_linearizability_and_lifetime>)
+    else()
+        add_test(NAME V03_LinearizabilityLifetimeAndMetrics COMMAND $<TARGET_FILE:test_v03_linearizability_and_lifetime>)
+    endif()
+
+    # V04: Multi-Process Flat-Combining + IPC + Repeated Random SIGKILL Chaos Storm
+    add_executable(v04_chaos_worker tests/verification/v04_chaos_worker.cpp)
+    target_link_libraries(v04_chaos_worker PRIVATE chroniclepulse_core chroniclepulse_build_options)
+    target_include_directories(v04_chaos_worker PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/src)
+
+    add_executable(test_v04_multiprocess_chaos tests/verification/test_v04_multiprocess_chaos.cpp)
+    target_link_libraries(test_v04_multiprocess_chaos PRIVATE chroniclepulse_core chroniclepulse_build_options)
+    target_include_directories(test_v04_multiprocess_chaos PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_compile_definitions(test_v04_multiprocess_chaos PRIVATE
+        CP_V04_CHAOS_WORKER_PATH="$<TARGET_FILE:v04_chaos_worker>"
+    )
+    add_dependencies(test_v04_multiprocess_chaos v04_chaos_worker)
+    if(CHRONICLEPULSE_SANITIZER STREQUAL "tsan")
+        add_test(NAME V04_MultiProcessChaosAndSigkillStorm COMMAND setarch ${CMAKE_SYSTEM_PROCESSOR} -R $<TARGET_FILE:test_v04_multiprocess_chaos>)
+    else()
+        add_test(NAME V04_MultiProcessChaosAndSigkillStorm COMMAND $<TARGET_FILE:test_v04_multiprocess_chaos>)
+    endif()
+
+    # CTest labels for fast/integration/ipc/fault/stress/verification grouping
+    set_tests_properties(F01_PlatformAndIPC M2_F02_SingleSegmentAndPublishWindow V01_CrcAndBinaryProtocolAudit PROPERTIES LABELS "fast;unit;verification")
     set_tests_properties(M3_F03_X03_SegmentsIndexAndStorageFaults M4_C01_C03_MultiThreadMPMC M5_F04_NamedSubscriptions M7_OptimizationsAndCounterExamples PROPERTIES LABELS "integration")
+    set_tests_properties(V02_StatefulModelPropertyCheck V03_LinearizabilityLifetimeAndMetrics PROPERTIES LABELS "verification;property;linearizability")
     set_tests_properties(M4_C02_CrossProcessIPC PROPERTIES LABELS "ipc")
-    set_tests_properties(M4_X01_RealProcessCrashRecovery M5_X02_CheckpointCrashRecovery PROPERTIES LABELS "fault")
+    set_tests_properties(M4_X01_RealProcessCrashRecovery M5_X02_CheckpointCrashRecovery V04_MultiProcessChaosAndSigkillStorm PROPERTIES LABELS "fault;chaos;verification")
     set_tests_properties(M6_StressResourcesAndF05Baseline PROPERTIES LABELS "stress;resources")
 endif()
 
