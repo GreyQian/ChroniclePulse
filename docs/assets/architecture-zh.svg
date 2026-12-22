@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 450" width="1200" height="450" role="img" aria-label="ChroniclePulse Architecture">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748B"/>
+    </marker>
+    <marker id="arrowTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0D9488"/>
+    </marker>
+  </defs>
+
+  <rect x="1" y="1" width="1198" height="448" rx="16" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <rect x="1" y="1" width="1198" height="82" rx="16" fill="#F8FAFC"/>
+  <rect x="1" y="66" width="1198" height="17" fill="#F8FAFC"/>
+  <line x1="1" y1="83" x2="1199" y2="83" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="32" y="36" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="20" font-weight="700" fill="#0F172A">ChroniclePulse 核心架构与无锁广播数据流</text>
+  <text x="32" y="62" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="12.5" fill="#475569">写端进程共享 Robust Mutex 串行化唯一提交点 · 读端完全无锁借用 · 独立命名断点与权威段链恢复</text>
+
+  <!-- Column headers -->
+  <text x="135" y="116" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="12.5" font-weight="700" fill="#1E293B">1. 多写者接入层</text>
+  <text x="396" y="116" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="12.5" font-weight="700" fill="#1E293B">2. 控制与切段预热层</text>
+  <text x="720" y="116" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="12.5" font-weight="700" fill="#0F766E">3. 持久化映射追加日志 (mmap)</text>
+  <text x="1049" y="116" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="12.5" font-weight="700" fill="#1E293B">4. 无锁多订阅者广播</text>
+
+  <!-- Column 1: Producers -->
+  
+  <g transform="translate(26, 148)">
+    <rect x="0" y="0" width="218" height="102" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
+    <rect x="0" y="0" width="218" height="28" rx="10" fill="#EFF6FF"/>
+    <rect x="0" y="18" width="218" height="10" fill="#EFF6FF"/>
+    <text x="12" y="19" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="12" font-weight="700" fill="#1D4ED8">生产者线程 / 进程 A</text>
+    <text x="12" y="52" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">Appender::append / reserve</text>
+    <text x="12" y="75" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11" fill="#475569">锁外长度校验 + SSE4.2 CRC32C</text>
+  </g>
+  <g transform="translate(26, 272)">
+    <rect x="0" y="0" width="218" height="102" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
+    <rect x="0" y="0" width="218" height="28" rx="10" fill="#EFF6FF"/>
+    <rect x="0" y="18" width="218" height="10" fill="#EFF6FF"/>
+    <text x="12" y="19" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="12" font-weight="700" fill="#1D4ED8">生产者线程 / 进程 B</text>
+    <text x="12" y="52" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">Appender::append_batch</text>
+    <text x="12" y="75" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11" fill="#475569">逐条原子可见 · 非事务部分提交</text>
+  </g>
+
+  <!-- Arrows Col1 -> Col2 -->
+  <path d="M 244 199 L 272 177" stroke="#64748B" stroke-width="1.6" fill="none" marker-end="url(#arrow)"/>
+  <path d="M 244 323 L 272 190" stroke="#64748B" stroke-width="1.6" fill="none" marker-end="url(#arrow)"/>
+
+  <!-- Column 2: Control & Preheater -->
+  
+  <g transform="translate(274, 136)">
+    <rect x="0" y="0" width="244" height="82" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
+    <rect x="0" y="12" width="4.5" height="58" rx="2" fill="#2563EB"/>
+    <text x="16" y="25" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="12" font-weight="700" fill="#0F172A">control.shm 运行时控制区</text>
+    <text x="16" y="47" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11.2" font-weight="700" fill="#2563EB">64 轮短自旋 + Robust Mutex</text>
+    <text x="16" y="67" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="10.8" fill="#475569">SIGKILL 触发 EOWNERDEAD 自动接管</text>
+  </g>
+  <g transform="translate(274, 232)">
+    <rect x="0" y="0" width="244" height="82" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
+    <rect x="0" y="12" width="4.5" height="58" rx="2" fill="#475569"/>
+    <text x="16" y="25" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="12" font-weight="700" fill="#0F172A">双 flock 生命周期锁</text>
+    <text x="16" y="47" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11.2" font-weight="700" fill="#475569">init.lock + alive.lock</text>
+    <text x="16" y="67" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="10.8" fill="#475569">精准区分活跃接管与冷启动重建</text>
+  </g>
+  <g transform="translate(274, 328)">
+    <rect x="0" y="0" width="244" height="82" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
+    <rect x="0" y="12" width="4.5" height="58" rx="2" fill="#0D9488"/>
+    <text x="16" y="25" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="12" font-weight="700" fill="#0F172A">后台双预热器 Preheater</text>
+    <text x="16" y="47" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11.2" font-weight="700" fill="#0D9488">首次 create_appender 懒启动</text>
+    <text x="16" y="67" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="10.8" fill="#475569">预分配数据+索引并自动解绑热核</text>
+  </g>
+
+  <!-- Arrows Col2 -> Col3 -->
+  <path d="M 518 177 L 548 177" stroke="#2563EB" stroke-width="1.8" fill="none" marker-end="url(#arrow)"/>
+  <path d="M 518 369 L 548 286" stroke="#0D9488" stroke-width="1.6" stroke-dasharray="4,3" fill="none" marker-end="url(#arrowTeal)"/>
+
+  <!-- Column 3: Central Append-Only Segmented Log Box -->
+  <g transform="translate(550, 132)">
+    <rect x="0" y="0" width="340" height="290" rx="12" fill="#0B1528" stroke="#0D9488" stroke-width="1.8"/>
+
+    <!-- Segment 0 (Sealed) -->
+    <rect x="14" y="14" width="312" height="82" rx="8" fill="#111F36" stroke="#334155" stroke-width="1.2"/>
+    <text x="24" y="34" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11.5" font-weight="700" fill="#94A3B8">seg_0000000000.cpq  [已封段 Sealed]</text>
+    <rect x="24" y="46" width="90" height="36" rx="5" fill="#1E293B" stroke="#475569"/>
+    <text x="69" y="68" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="10.5" fill="#E2E8F0">Seq 0  已提交</text>
+    <rect x="120" y="46" width="90" height="36" rx="5" fill="#1E293B" stroke="#475569"/>
+    <text x="165" y="68" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="10.5" fill="#E2E8F0">Seq 1  已提交</text>
+    <rect x="216" y="46" width="100" height="36" rx="5" fill="#312E81" stroke="#6366F1"/>
+    <text x="266" y="68" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="10.5" font-weight="700" fill="#C7D2FE">Sealed → seg_1</text>
+
+    <!-- Link arrow seg0 -> seg1 -->
+    <path d="M 170 96 L 170 112" stroke="#5EEAD4" stroke-width="1.8" fill="none" marker-end="url(#arrowTeal)"/>
+
+    <!-- Segment 1 (Active) -->
+    <rect x="14" y="114" width="312" height="86" rx="8" fill="#0F2937" stroke="#14B8A6" stroke-width="1.5"/>
+    <text x="24" y="134" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11.5" font-weight="700" fill="#5EEAD4">seg_0000000001.cpq  [活跃段 Active]</text>
+    <rect x="24" y="146" width="84" height="40" rx="5" fill="#134E4A" stroke="#14B8A6"/>
+    <text x="66" y="170" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="10.5" fill="#CCFBF1">Seq 2  已提交</text>
+    <rect x="114" y="146" width="114" height="40" rx="5" fill="#0D9488" stroke="#5EEAD4" stroke-width="1.4"/>
+    <text x="171" y="170" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="10.2" font-weight="700" fill="#FFFFFF">Seq 3  release 提交点</text>
+    <rect x="234" y="146" width="82" height="40" rx="5" fill="#1E293B" stroke="#F59E0B" stroke-dasharray="3,2"/>
+    <text x="275" y="170" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="9.8" fill="#FDE68A">8B 防幽灵置空</text>
+
+    <!-- Sparse Index -->
+    <rect x="14" y="214" width="312" height="62" rx="8" fill="#111C30" stroke="#38BDF8" stroke-opacity="0.65" stroke-width="1.2"/>
+    <text x="24" y="236" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11.5" font-weight="700" fill="#7DD3FC">可重建稀疏索引 SparseIndex (.idx)</text>
+    <text x="24" y="258" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="9.8" fill="#94A3B8">非权威辅助定位 · 坏索引自动回退顺扫 · 支持全量重建</text>
+  </g>
+
+  <!-- Arrows Col3 -> Col4 (Lock-Free Acquire Broadcast) -->
+  <path d="M 890 195 L 921 177" stroke="#0D9488" stroke-width="1.8" fill="none" marker-end="url(#arrowTeal)"/>
+  <path d="M 890 273 L 921 273" stroke="#0D9488" stroke-width="1.8" fill="none" marker-end="url(#arrowTeal)"/>
+  <path d="M 890 350 L 921 369" stroke="#0D9488" stroke-width="1.8" fill="none" marker-end="url(#arrowTeal)"/>
+
+  <!-- Column 4: Consumers -->
+  
+  <g transform="translate(924, 136)">
+    <rect x="0" y="0" width="250" height="82" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
+    <rect x="0" y="12" width="4.5" height="58" rx="2" fill="#0D9488"/>
+    <text x="16" y="25" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="12" font-weight="700" fill="#0F172A">实时低延迟 Tailer</text>
+    <text x="16" y="47" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11.2" font-weight="700" fill="#0D9488">SegmentPin + 零拷贝 ReadView</text>
+    <text x="16" y="67" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="10.8" fill="#475569">BusySpin / Hybrid / Futex 等待</text>
+  </g>
+  <g transform="translate(924, 232)">
+    <rect x="0" y="0" width="250" height="82" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
+    <rect x="0" y="12" width="4.5" height="58" rx="2" fill="#2563EB"/>
+    <text x="16" y="25" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="12" font-weight="700" fill="#0F172A">命名断点订阅者</text>
+    <text x="16" y="47" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11.2" font-weight="700" fill="#2563EB">排他 &lt;name&gt;.lock + 显式 checkpoint</text>
+    <text x="16" y="67" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="10.8" fill="#475569">temp + fsync + rename 原子替换</text>
+  </g>
+  <g transform="translate(924, 328)">
+    <rect x="0" y="0" width="250" height="82" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
+    <rect x="0" y="12" width="4.5" height="58" rx="2" fill="#7C3AED"/>
+    <text x="16" y="25" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="12" font-weight="700" fill="#0F172A">历史回放 / 外围转发器</text>
+    <text x="16" y="47" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11.2" font-weight="700" fill="#7C3AED">无锁 seek + 导出 (id, seq, bytes)</text>
+    <text x="16" y="67" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="10.8" fill="#475569">慢读者零阻塞 · 跨段视图安全存活</text>
+  </g>
+</svg>

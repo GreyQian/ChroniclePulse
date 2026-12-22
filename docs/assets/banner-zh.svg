@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="ChroniclePulse Banner">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#070D19"/>
+      <stop offset="55%" stop-color="#0B1528"/>
+      <stop offset="100%" stop-color="#0D1E33"/>
+    </linearGradient>
+    <linearGradient id="accentLine" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#14B8A6"/>
+      <stop offset="55%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#14B8A6" stop-opacity="0.2"/>
+    </linearGradient>
+    <radialGradient id="glow1" cx="20%" cy="25%" r="55%">
+      <stop offset="0%" stop-color="#0D9488" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="#0D9488" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#1E293B" stroke-width="0.7" stroke-opacity="0.55"/>
+    </pattern>
+  </defs>
+
+  <rect x="1" y="1" width="1198" height="318" rx="16" fill="url(#bgGrad)" stroke="#1E293B" stroke-width="1.5"/>
+  <rect x="1" y="1" width="1198" height="318" rx="16" fill="url(#grid)"/>
+  <rect x="1" y="1" width="1198" height="318" rx="16" fill="url(#glow1)"/>
+
+  <!-- Top accent pulse bar -->
+  <rect x="48" y="34" width="680" height="3" rx="1.5" fill="url(#accentLine)"/>
+
+  <!-- Status pill -->
+  <rect x="48" y="52" width="395" height="26" rx="13" fill="#0F2937" stroke="#14B8A6" stroke-opacity="0.55" stroke-width="1"/>
+  <circle cx="64" cy="65" r="4.5" fill="#22C55E"/>
+  <text x="77" y="69" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11.5" font-weight="700" fill="#5EEAD4" letter-spacing="0.4">第一阶段已完成 (M0–M7)  ·  零第三方依赖  ·  C++20 / C++23</text>
+
+  <!-- Brand emblem + Title -->
+  <g transform="translate(48, 96)">
+    <rect x="0" y="4" width="54" height="54" rx="12" fill="#0F2638" stroke="#14B8A6" stroke-width="1.8"/>
+    <path d="M 9 32 L 18 32 L 23 18 L 29 44 L 35 26 L 39 32 L 45 32" fill="none" stroke="#2DD4BF" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="45" cy="32" r="2.8" fill="#38BDF8"/>
+    <text x="70" y="42" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="42" font-weight="700" fill="#FFFFFF" letter-spacing="-0.5">ChroniclePulse</text>
+  </g>
+
+  <!-- Subtitle -->
+  <text x="48" y="183" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="15.5" fill="#CBD5E1">高性能 Linux C++20/23 持久化追加日志队列 · 多写无锁广播 · 亚微秒级低延迟 IPC</text>
+
+  <!-- Subtle pulse divider line above segments -->
+  <path d="M 48 208 L 355 208 L 365 198 L 375 217 L 384 203 L 392 208 L 716 208" fill="none" stroke="#14B8A6" stroke-opacity="0.55" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Segmented append-only log strip -->
+  
+  <g transform="translate(48, 228)">
+    <rect x="0" y="0" width="194" height="52" rx="8" fill="#0F1B2E" stroke="#334155" stroke-width="1.5"/>
+    <rect x="10" y="10" width="8" height="32" rx="3" fill="#94A3B8"/>
+    <text x="28" y="25" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="13" font-weight="700" fill="#F1F5F9">seg_0000.cpq</text>
+    <text x="28" y="42" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11" fill="#94A3B8">已封段</text>
+  </g>  <path d="M 246 254 L 262 254 M 257 249 L 262 254 L 257 259" stroke="#475569" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <g transform="translate(266, 228)">
+    <rect x="0" y="0" width="194" height="52" rx="8" fill="#0F1B2E" stroke="#0F766E" stroke-width="1.5"/>
+    <rect x="10" y="10" width="8" height="32" rx="3" fill="#5EEAD4"/>
+    <text x="28" y="25" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="13" font-weight="700" fill="#F1F5F9">seg_0001.cpq</text>
+    <text x="28" y="42" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11" fill="#5EEAD4">活跃提交</text>
+  </g>  <path d="M 464 254 L 480 254 M 475 249 L 480 254 L 475 259" stroke="#475569" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <g transform="translate(484, 228)">
+    <rect x="0" y="0" width="194" height="52" rx="8" fill="#0F1B2E" stroke="#1E3A5F" stroke-width="1.5"/>
+    <rect x="10" y="10" width="8" height="32" rx="3" fill="#7DD3FC"/>
+    <text x="28" y="25" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="13" font-weight="700" fill="#F1F5F9">seg_0002.cpq</text>
+    <text x="28" y="42" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11" fill="#7DD3FC">后台预热</text>
+  </g>
+
+  <!-- Right-side Telemetry KPI cards -->
+  
+  <g transform="translate(768, 38)">
+    <rect x="0" y="0" width="392" height="72" rx="10" fill="#111C30" stroke="#1E3250" stroke-width="1.2"/>
+    <rect x="0" y="14" width="4" height="44" rx="2" fill="#14B8A6"/>
+    <text x="20" y="34" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="23" font-weight="700" fill="#F8FAFC">2.12 µs</text>
+    <text x="150" y="31" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="14" font-weight="700" fill="#E2E8F0">1P4C 全读者 p99.9</text>
+    <text x="150" y="52" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11.5" fill="#94A3B8">500k msg/s 开环实测 (-99.5%)</text>
+  </g>
+  <g transform="translate(768, 122)">
+    <rect x="0" y="0" width="392" height="72" rx="10" fill="#111C30" stroke="#1E3250" stroke-width="1.2"/>
+    <rect x="0" y="14" width="4" height="44" rx="2" fill="#38BDF8"/>
+    <text x="20" y="34" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="23" font-weight="700" fill="#F8FAFC">43.6M/s</text>
+    <text x="150" y="31" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="14" font-weight="700" fill="#E2E8F0">有效广播投递速率</text>
+    <text x="150" y="52" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11.5" fill="#94A3B8">1P×4C 64B 批量发布 (b=8)</text>
+  </g>
+  <g transform="translate(768, 206)">
+    <rect x="0" y="0" width="392" height="72" rx="10" fill="#111C30" stroke="#1E3250" stroke-width="1.2"/>
+    <rect x="0" y="14" width="4" height="44" rx="2" fill="#22C55E"/>
+    <text x="20" y="34" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="23" font-weight="700" fill="#F8FAFC">40 / 40</text>
+    <text x="150" y="31" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="14" font-weight="700" fill="#E2E8F0">四矩阵自动化测试</text>
+    <text x="150" y="52" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11.5" fill="#94A3B8">ASan · TSan · C++23 · F05 零泄漏</text>
+  </g>
+</svg>
