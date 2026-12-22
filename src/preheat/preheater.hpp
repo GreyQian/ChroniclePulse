@@ -1,0 +1,88 @@
+#pragma once
+
+#include "chroniclepulse/config.hpp"
+#include "chroniclepulse/types.hpp"
+#include "storage/file_mapping.hpp"
+#include "sync/ipc_lock.hpp"
+
+#include <atomic>
+#include <condition_variable>
+#include <filesystem>
+#include <mutex>
+#include <optional>
+#include <thread>
+
+namespace chroniclepulse::detail {
+
+struct PreheatedCandidate {
+    SegmentId target_segment_id = kInvalidSegmentId;
+    std::filesystem::path temp_path;
+    FileMapping mapping;
+    std::filesystem::path idx_temp_path;
+    FileMapping idx_mapping;
+};
+
+#if CHRONICLEPULSE_ENABLE_PREHEATER
+
+class SegmentPreheater {
+public:
+    SegmentPreheater(std::filesystem::path segments_dir,
+                     std::filesystem::path indexes_dir,
+                     uint64_t segment_capacity,
+                     uint32_t index_spacing,
+                     bool enable_sparse_index,
+                     PreheaterConfig config,
+                     const ControlBlockHandle* control);
+    ~SegmentPreheater();
+
+    SegmentPreheater(const SegmentPreheater&) = delete;
+    SegmentPreheater& operator=(const SegmentPreheater&) = delete;
+
+    void start();
+    void stop() noexcept;
+
+    [[nodiscard]] std::optional<PreheatedCandidate> try_claim(SegmentId expected_next_seg_id) noexcept;
+    void notify_hint() noexcept;
+
+private:
+    void worker_loop();
+    [[nodiscard]] Result<PreheatedCandidate> prepare_candidate(SegmentId target_seg_id);
+
+    std::filesystem::path segments_dir_;
+    std::filesystem::path indexes_dir_;
+    uint64_t segment_capacity_ = 0;
+    uint32_t index_spacing_ = 64;
+    bool enable_sparse_index_ = true;
+    PreheaterConfig config_{};
+    const ControlBlockHandle* control_ = nullptr;
+
+    std::atomic<bool> running_{false};
+    std::thread worker_;
+
+    std::mutex mu_;
+    std::condition_variable cv_;
+    std::optional<PreheatedCandidate> ready_;
+};
+
+#else
+
+class SegmentPreheater {
+public:
+    SegmentPreheater(std::filesystem::path,
+                     std::filesystem::path,
+                     uint64_t,
+                     uint32_t,
+                     bool,
+                     PreheaterConfig,
+                     const ControlBlockHandle*) {}
+    void start() {}
+    void stop() noexcept {}
+    [[nodiscard]] std::optional<PreheatedCandidate> try_claim(SegmentId) noexcept {
+        return std::nullopt;
+    }
+    void notify_hint() noexcept {}
+};
+
+#endif
+
+}  // namespace chroniclepulse::detail

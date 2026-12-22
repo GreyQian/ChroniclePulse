@@ -10,6 +10,7 @@
 #include "core/segment.hpp"
 #include "index/sparse_index.hpp"
 #include "metrics/metrics_internal.hpp"
+#include "preheat/preheater.hpp"
 #include "sync/ipc_lock.hpp"
 
 #include <atomic>
@@ -133,6 +134,7 @@ private:
     FlockGuard alive_lock_;
     ControlBlockHandle control_;
     MetricsCounters metrics_;
+    std::unique_ptr<SegmentPreheater> preheater_;
 
     mutable std::shared_mutex seg_cache_mu_;
     std::unordered_map<SegmentId, std::shared_ptr<Segment>> seg_cache_;

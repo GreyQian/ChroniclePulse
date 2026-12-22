@@ -43,6 +43,10 @@ void QueueImpl::close() noexcept {
     if (!closed_.compare_exchange_strong(expected, true, std::memory_order_acq_rel)) {
         return;
     }
+    if (preheater_) {
+        preheater_->stop();
+        preheater_.reset();
+    }
     {
         std::unique_lock<std::shared_mutex> lk(seg_cache_mu_);
         seg_cache_.clear();
@@ -196,6 +200,15 @@ Result<std::shared_ptr<QueueImpl>> QueueImpl::open(const std::filesystem::path& 
     }
 
     init_lock.unlock();
+
+    if (impl->config_.preheater.enabled) {
+        impl->preheater_ = std::make_unique<SegmentPreheater>(
+            impl->segments_dir_, impl->indexes_dir_, impl->config_.segment_size,
+            impl->config_.index_spacing, impl->config_.enable_sparse_index,
+            impl->config_.preheater, &impl->control_);
+        impl->preheater_->start();
+    }
+
     return impl;
 }
 
@@ -298,6 +311,15 @@ void QueueImpl::cleanup_orphan_files_after_tail(SegmentId tail_seg_id) noexcept 
             ::unlink(entry.path().c_str());
         }
     }
+    for (const auto& entry : std::filesystem::directory_iterator(indexes_dir_, ec)) {
+        if (!entry.is_regular_file(ec)) {
+            continue;
+        }
+        const std::string fname = entry.path().filename().string();
+        if (fname.size() > 4 && fname.compare(fname.size() - 4, 4, ".tmp") == 0) {
+            ::unlink(entry.path().c_str());
+        }
+    }
 }
 
 Result<TailLocation> QueueImpl::cold_start_recover_segments(bool create_seg0_if_missing) {
@@ -310,9 +332,10 @@ Result<TailLocation> QueueImpl::cold_start_recover_segments(bool create_seg0_if_
             return Status::Error(ErrorCode::MissingSegment,
                                  "existing queue is missing segment 0");
         }
+        const bool prefault0 = config_.preheater.enabled && config_.preheater.prefault_pages;
         auto created = Segment::create_new(
             segments_dir_, queue_id_, 0, 0, config_.segment_size,
-            config_.sync_mode, false, nullptr);
+            config_.sync_mode, prefault0, nullptr);
         if (!created) {
             return created.status();
         }
@@ -572,11 +595,35 @@ Result<TailLocation> QueueImpl::ensure_space_for_record_locked(const TailLocatio
     const Sequence next_base_seq = tail.next_sequence;
 
     // 1. Prepare and atomically rename new segment seg_<next_id>.cpq BEFORE sealing old segment!
-    //    If preallocation fails (ENOSPC/EFBIG), old segment remains unsealed and history intact.
-    auto new_seg_res = Segment::create_new(
-        segments_dir_, queue_id_, next_id, next_base_seq,
-        config_.segment_size, config_.sync_mode, false, nullptr);
+    //    If preheater has a prefaulted candidate ready, adopt it with zero fallocate/mmap/faults!
+    Result<std::shared_ptr<Segment>> new_seg_res = Status::Error(ErrorCode::IoError);
+    std::filesystem::path preheated_idx_path;
+    FileMapping preheated_idx_map;
+    if (preheater_) {
+        auto cand = preheater_->try_claim(next_id);
+        if (cand.has_value()) {
+            metrics_.inc_preheat_hits();
+            preheated_idx_path = std::move(cand->idx_temp_path);
+            preheated_idx_map = std::move(cand->idx_mapping);
+            new_seg_res = Segment::adopt_preheated(
+                segments_dir_, cand->temp_path, std::move(cand->mapping),
+                queue_id_, next_id, next_base_seq, config_.segment_size, config_.sync_mode);
+        } else {
+            metrics_.inc_preheat_misses();
+            new_seg_res = Segment::create_new(
+                segments_dir_, queue_id_, next_id, next_base_seq,
+                config_.segment_size, config_.sync_mode, false, nullptr);
+        }
+    } else {
+        new_seg_res = Segment::create_new(
+            segments_dir_, queue_id_, next_id, next_base_seq,
+            config_.segment_size, config_.sync_mode, false, nullptr);
+    }
     if (!new_seg_res) {
+        if (!preheated_idx_path.empty()) {
+            preheated_idx_map.reset();
+            ::unlink(preheated_idx_path.c_str());
+        }
         return new_seg_res.status();
     }
     auto new_seg = new_seg_res.value();
@@ -608,13 +655,23 @@ Result<TailLocation> QueueImpl::ensure_space_for_record_locked(const TailLocatio
         sealed_next_base_cache_[tail.segment_id] = next_base_seq;
     }
     if (config_.enable_sparse_index) {
-        auto idx_res = SparseIndex::create_new(
-            indexes_dir_, queue_id_, next_id, next_base_seq,
-            config_.segment_size, config_.index_spacing);
+        Result<std::shared_ptr<SparseIndex>> idx_res = Status::Error(ErrorCode::IoError);
+        if (!preheated_idx_path.empty() && preheated_idx_map.valid()) {
+            idx_res = SparseIndex::adopt_preheated(
+                indexes_dir_, preheated_idx_path, std::move(preheated_idx_map),
+                queue_id_, next_id, next_base_seq, config_.segment_size, config_.index_spacing);
+        } else {
+            idx_res = SparseIndex::create_new(
+                indexes_dir_, queue_id_, next_id, next_base_seq,
+                config_.segment_size, config_.index_spacing);
+        }
         if (idx_res.ok()) {
             std::unique_lock<std::shared_mutex> lk(seg_cache_mu_);
             idx_cache_[next_id] = idx_res.value();
         }
+    } else if (!preheated_idx_path.empty()) {
+        preheated_idx_map.reset();
+        ::unlink(preheated_idx_path.c_str());
     }
 
     control_.store_tail_hints(next_id, kSegmentHeaderSize, next_base_seq, 0);

@@ -71,8 +71,8 @@ Result<std::shared_ptr<SparseIndex>> SparseIndex::create_new(
     hdr.header_crc32c = compute_index_header_crc(hdr);
 
     std::memcpy(mapping.mutable_data(), &hdr, sizeof(hdr));
-    std::memset(mapping.mutable_data() + sizeof(hdr), 0,
-                static_cast<size_t>(file_size - sizeof(hdr)));
+    // Note: freshly fallocated O_EXCL files are guaranteed zero-filled on Linux ext4/xfs/btrfs/tmpfs;
+    // avoid memset across the entire index file to eliminate unnecessary minor page faults during roll.
 
     if (::rename(tmp_path.c_str(), final_path.c_str()) != 0) {
         int err = errno;
@@ -82,6 +82,44 @@ Result<std::shared_ptr<SparseIndex>> SparseIndex::create_new(
     }
 
     return std::shared_ptr<SparseIndex>(new SparseIndex(hdr, std::move(mapping), max_entries));
+}
+
+Result<std::shared_ptr<SparseIndex>> SparseIndex::adopt_preheated(
+    const std::filesystem::path& indexes_dir,
+    const std::filesystem::path& cand_path,
+    FileMapping pre_mapped,
+    const QueueId& queue_id,
+    SegmentId segment_id,
+    Sequence base_sequence,
+    uint64_t segment_capacity,
+    uint32_t index_spacing) {
+    const uint64_t max_entries = max_entries_for_segment(segment_capacity, index_spacing);
+    const uint64_t file_size = file_size_for_segment(segment_capacity, index_spacing);
+    if (!pre_mapped.valid() || !pre_mapped.writable() || pre_mapped.size() != file_size) {
+        ::unlink(cand_path.c_str());
+        return Status::Error(ErrorCode::CorruptedIndex, "invalid preheated index mapping");
+    }
+
+    SparseIndexHeader hdr{};
+    std::memcpy(hdr.magic, kIndexMagic, sizeof(kIndexMagic));
+    hdr.format_version = kFormatVersion;
+    hdr.index_spacing = index_spacing;
+    std::memcpy(hdr.queue_id, queue_id.bytes.data(), 16);
+    hdr.segment_id = segment_id;
+    hdr.base_sequence = base_sequence;
+    hdr.header_crc32c = compute_index_header_crc(hdr);
+
+    std::memcpy(pre_mapped.mutable_data(), &hdr, sizeof(hdr));
+
+    auto final_path = indexes_dir / index_filename(segment_id);
+    if (::rename(cand_path.c_str(), final_path.c_str()) != 0) {
+        int err = errno;
+        pre_mapped.reset();
+        ::unlink(cand_path.c_str());
+        return Status::Error(errno_to_error_code(err), "rename preheated sparse index failed", err);
+    }
+
+    return std::shared_ptr<SparseIndex>(new SparseIndex(hdr, std::move(pre_mapped), max_entries));
 }
 
 Result<std::shared_ptr<SparseIndex>> SparseIndex::open_existing(
@@ -165,8 +203,8 @@ Result<std::shared_ptr<SparseIndex>> SparseIndex::rebuild_from_segment(
     hdr.header_crc32c = compute_index_header_crc(hdr);
 
     std::memcpy(mapping.mutable_data(), &hdr, sizeof(hdr));
-    std::memset(mapping.mutable_data() + sizeof(hdr), 0,
-                static_cast<size_t>(file_size - sizeof(hdr)));
+    // Note: freshly fallocated O_EXCL files are guaranteed zero-filled on Linux ext4/xfs/btrfs/tmpfs;
+    // avoid memset across the entire index file to eliminate unnecessary minor page faults during roll.
 
     auto* entries_ptr =
         reinterpret_cast<SparseIndexEntry*>(mapping.mutable_data() + sizeof(SparseIndexHeader));

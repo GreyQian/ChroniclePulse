@@ -113,6 +113,64 @@ Result<std::shared_ptr<Segment>> Segment::create_new(
     return std::shared_ptr<Segment>(new Segment(std::move(final_path), hdr, std::move(mapping)));
 }
 
+Result<std::shared_ptr<Segment>> Segment::adopt_preheated(
+    const std::filesystem::path& segments_dir,
+    const std::filesystem::path& cand_path,
+    FileMapping pre_mapped,
+    const QueueId& queue_id,
+    SegmentId segment_id,
+    Sequence base_sequence,
+    uint64_t segment_capacity,
+    SyncMode sync_mode) {
+    if (!pre_mapped.valid() || !pre_mapped.writable() || pre_mapped.size() != segment_capacity) {
+        ::unlink(cand_path.c_str());
+        return Status::Error(ErrorCode::CorruptedData, "invalid preheated mapping");
+    }
+
+    CP_FAULT_POINT(RollAfterCandidateCreated);
+
+    SegmentHeader hdr{};
+    std::memcpy(hdr.magic, kSegmentMagic, sizeof(kSegmentMagic));
+    hdr.format_version = kFormatVersion;
+    hdr.header_size = sizeof(SegmentHeader);
+    std::memcpy(hdr.queue_id, queue_id.bytes.data(), 16);
+    hdr.segment_id = segment_id;
+    hdr.base_sequence = base_sequence;
+    hdr.segment_capacity = segment_capacity;
+    hdr.flags = 0;
+    hdr.header_crc32c = compute_segment_header_crc(hdr);
+
+    std::memcpy(pre_mapped.mutable_data(), &hdr, sizeof(hdr));
+    std::memset(pre_mapped.mutable_data() + kSegmentHeaderSize, 0, sizeof(RecordHeader));
+
+    if (sync_mode == SyncMode::FsyncSegment || sync_mode == SyncMode::FsyncEveryRecord) {
+        auto s = pre_mapped.sync_all();
+        if (!s.ok()) {
+            pre_mapped.reset();
+            ::unlink(cand_path.c_str());
+            return s;
+        }
+    }
+
+    auto final_path = segments_dir / segment_filename(segment_id);
+    if (::rename(cand_path.c_str(), final_path.c_str()) != 0) {
+        int err = errno;
+        pre_mapped.reset();
+        ::unlink(cand_path.c_str());
+        return Status::Error(errno_to_error_code(err),
+                             "failed to rename preheated segment to " + final_path.string(), err);
+    }
+
+    if (sync_mode == SyncMode::FsyncSegment || sync_mode == SyncMode::FsyncEveryRecord) {
+        auto ds = fsync_dir(segments_dir);
+        if (!ds.ok()) {
+            return ds;
+        }
+    }
+
+    return std::shared_ptr<Segment>(new Segment(std::move(final_path), hdr, std::move(pre_mapped)));
+}
+
 Result<std::shared_ptr<Segment>> Segment::open_existing(
     const std::filesystem::path& seg_path,
     const QueueId& expected_queue_id,

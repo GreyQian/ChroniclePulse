@@ -32,6 +32,17 @@ public:
         uint64_t segment_capacity,
         uint32_t index_spacing);
 
+    // Adopt a preallocated & prefaulted sparse index candidate from SegmentPreheater.
+    [[nodiscard]] static Result<std::shared_ptr<SparseIndex>> adopt_preheated(
+        const std::filesystem::path& indexes_dir,
+        const std::filesystem::path& cand_path,
+        FileMapping pre_mapped,
+        const QueueId& queue_id,
+        SegmentId segment_id,
+        Sequence base_sequence,
+        uint64_t segment_capacity,
+        uint32_t index_spacing);
+
     // Open and validate an existing sparse index file.
     [[nodiscard]] static Result<std::shared_ptr<SparseIndex>> open_existing(
         const std::filesystem::path& idx_path,

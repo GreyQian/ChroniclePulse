@@ -82,6 +82,7 @@ set(CHRONICLEPULSE_CORE_SOURCES
     src/core/tailer.cpp
     src/index/sparse_index.cpp
     src/checkpoint/checkpoint_store.cpp
+    src/preheat/preheater.cpp
     src/storage/crc32c.cpp
     src/storage/filesystem.cpp
     src/storage/file_mapping.cpp

@@ -45,6 +45,17 @@ public:
         bool prefault_pages = false,
         const std::filesystem::path* preheated_candidate = nullptr);
 
+    // Adopt an already fallocated, mapped, and prefaulted private candidate from SegmentPreheater.
+    [[nodiscard]] static Result<std::shared_ptr<Segment>> adopt_preheated(
+        const std::filesystem::path& segments_dir,
+        const std::filesystem::path& cand_path,
+        FileMapping pre_mapped,
+        const QueueId& queue_id,
+        SegmentId segment_id,
+        Sequence base_sequence,
+        uint64_t segment_capacity,
+        SyncMode sync_mode);
+
     // Open and validate an existing segment file (read-write or read-only).
     [[nodiscard]] static Result<std::shared_ptr<Segment>> open_existing(
         const std::filesystem::path& seg_path,
