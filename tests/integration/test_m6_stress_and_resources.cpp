@@ -267,7 +267,10 @@ CP_TEST(F05_CoreOnlyExportInterfaceAndOldViewSurvivalAcrossRoll) {
     for (int i = 1; i <= 300; ++i) {
         CP_REQUIRE_OK(app.value().append(std::string(600, 'X')));
     }
+    CP_REQUIRE(count_segment_files(dir.path()) >= 4ULL);
+#if CHRONICLEPULSE_ENABLE_METRICS
     CP_REQUIRE(q.metrics().segment_rolls >= 3);
+#endif
 
     // Close Queue handle while v0 is still held!
     q.close();

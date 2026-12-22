@@ -47,6 +47,26 @@ inline uint64_t& global_seed() {
     return seed;
 }
 
+inline uint64_t count_segment_files(const std::filesystem::path& queue_dir) {
+    uint64_t count = 0;
+    std::error_code ec;
+    auto seg_dir = queue_dir / "segments";
+    if (!std::filesystem::exists(seg_dir, ec)) {
+        return 0;
+    }
+    for (const auto& entry : std::filesystem::directory_iterator(seg_dir, ec)) {
+        if (!entry.is_regular_file(ec)) {
+            continue;
+        }
+        auto name = entry.path().filename().string();
+        if (name.rfind("seg_", 0) == 0 && name.size() > 4 &&
+            name.compare(name.size() - 4, 4, ".cpq") == 0) {
+            ++count;
+        }
+    }
+    return count;
+}
+
 class TempDir {
 public:
     explicit TempDir(std::string_view prefix = "cp_test") {

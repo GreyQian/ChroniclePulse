@@ -142,7 +142,10 @@ void run_mpmc_matrix_case(size_t num_producers,
     }
     auto g_rep = verify_producer_global_order(global, num_producers, msgs_per_producer);
     CP_REQUIRE(g_rep.ok);
+    CP_REQUIRE(count_segment_files(dir.path()) >= 3ULL);
+#if CHRONICLEPULSE_ENABLE_METRICS
     CP_REQUIRE(q.metrics().segment_rolls >= 2);
+#endif
 
     // Verify EVERY SINGLE CONSUMER independently against the exact global order!
     for (size_t c = 0; c < num_consumers; ++c) {
@@ -244,7 +247,10 @@ CP_TEST(C03_ProducerFirstAndSlowReaderIsolation) {
         }
     }
     CP_REQUIRE_EQ(q.tail_sequence(), kZeroReaderCount);
+    CP_REQUIRE(count_segment_files(dir.path()) >= 3ULL);
+#if CHRONICLEPULSE_ENABLE_METRICS
     CP_REQUIRE(q.metrics().segment_rolls >= 2);
+#endif
 
     // Phase 2: Slow reader opens at Earliest, holds ReadView at seq=0 (in segment 0!)
     // while producers write 2000 more records across 8+ additional segments and fast reader consumes all!
@@ -293,7 +299,10 @@ CP_TEST(C03_ProducerFirstAndSlowReaderIsolation) {
 
     producer.join();
     CP_REQUIRE(producer_done.load());
+    CP_REQUIRE(count_segment_files(dir.path()) >= 11ULL);
+#if CHRONICLEPULSE_ENABLE_METRICS
     CP_REQUIRE(q.metrics().segment_rolls >= 10);
+#endif
 
     // Slow reader STILL holds valid view on segment 0 after 10+ segment rolls!
     auto expected_0 = generate_test_payload({0, 0, global_seed(), 256});

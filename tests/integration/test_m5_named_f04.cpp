@@ -93,7 +93,10 @@ CP_TEST(F04_NamedAB_And_AnonymousReplayIndependentProgressAcrossSegments) {
             std::string body = "seg-msg-" + std::to_string(i) + "-" + std::string(400, 'Z');
             CP_REQUIRE_OK(app.value().append(body));
         }
+        CP_REQUIRE(count_segment_files(dir.path()) >= 3ULL);
+#if CHRONICLEPULSE_ENABLE_METRICS
         CP_REQUIRE(q.metrics().segment_rolls >= 2);
+#endif
     }
 
     // Reopen cold-start and verify "A" resumes from 2, "B" resumes from 1, anonymous starts at 0!

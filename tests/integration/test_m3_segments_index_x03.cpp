@@ -75,11 +75,17 @@ CP_TEST(F03_ExactFitAndOffByOneSegmentBoundaries) {
         }
         // Exact-fit record (seq 61): still in segment 0!
         CP_REQUIRE_OK(app_res.value().append(make_msg(61, 376)));
+        CP_REQUIRE_EQ(count_segment_files(dir.path()), 1ULL);
+#if CHRONICLEPULSE_ENABLE_METRICS
         CP_REQUIRE_EQ(q_res.value().metrics().segment_rolls, 0ULL);
+#endif
 
         // Next empty record (seq 62): triggers roll to segment 1!
         CP_REQUIRE_OK(app_res.value().append(ByteSpan{}));
+        CP_REQUIRE_EQ(count_segment_files(dir.path()), 2ULL);
+#if CHRONICLEPULSE_ENABLE_METRICS
         CP_REQUIRE_EQ(q_res.value().metrics().segment_rolls, 1ULL);
+#endif
 
         // Verify exact segment IDs seen by reader
         for (Sequence i = 0; i < 63; ++i) {
@@ -111,11 +117,17 @@ CP_TEST(F03_ExactFitAndOffByOneSegmentBoundaries) {
         for (Sequence i = 0; i < 61; ++i) {
             CP_REQUIRE_OK(app_res.value().append(make_msg(i, 968)));
         }
+        CP_REQUIRE_EQ(count_segment_files(dir.path()), 1ULL);
+#if CHRONICLEPULSE_ENABLE_METRICS
         CP_REQUIRE_EQ(q_res.value().metrics().segment_rolls, 0ULL);
+#endif
 
         // Off-by-1-byte record (377 B) does NOT fit in remaining 408 B -> rolls to seg 1!
         CP_REQUIRE_OK(app_res.value().append(make_msg(61, 377)));
+        CP_REQUIRE_EQ(count_segment_files(dir.path()), 2ULL);
+#if CHRONICLEPULSE_ENABLE_METRICS
         CP_REQUIRE_EQ(q_res.value().metrics().segment_rolls, 1ULL);
+#endif
 
         for (Sequence i = 0; i < 62; ++i) {
             auto v = tail_res.value().poll();
@@ -157,7 +169,10 @@ CP_TEST(F03_MultiSegmentSeekReplayIndexFallbackAndRebuild) {
         }
 
         // Must have rolled across at least 3 segments!
+        CP_REQUIRE(count_segment_files(dir.path()) >= 4ULL);
+#if CHRONICLEPULSE_ENABLE_METRICS
         CP_REQUIRE(q.metrics().segment_rolls >= 3);
+#endif
 
         // Full sequential read from Earliest -> collect segment IDs
         auto t_res = q.subscribe(SubscribeOptions::Anonymous(StartPosition::Earliest()));
@@ -204,7 +219,9 @@ CP_TEST(F03_MultiSegmentSeekReplayIndexFallbackAndRebuild) {
             }
             v.value().advance();
         }
+#if CHRONICLEPULSE_ENABLE_METRICS
         CP_REQUIRE(q.metrics().index_hits > 0);
+#endif
 
         // Out-of-range seek MUST fail with OutOfRange AND leave cursor unchanged!
         CP_REQUIRE_OK(tailer.seek(42));
@@ -256,7 +273,9 @@ CP_TEST(F03_MultiSegmentSeekReplayIndexFallbackAndRebuild) {
 
         auto t_res = q.subscribe(SubscribeOptions::Anonymous(StartPosition::AtSequence(250)));
         CP_REQUIRE_OK(t_res);
+#if CHRONICLEPULSE_ENABLE_METRICS
         CP_REQUIRE(q.metrics().index_fallbacks > 0);
+#endif
         auto replayed = read_all_from(t_res.value(), 250);
         CP_REQUIRE_EQ(replayed.size(), expected.size() - 250);
         for (size_t i = 0; i < replayed.size(); ++i) {
@@ -265,9 +284,13 @@ CP_TEST(F03_MultiSegmentSeekReplayIndexFallbackAndRebuild) {
 
         // Now rebuild all indexes -> verify index_hits increment and replay stays byte-identical!
         CP_REQUIRE_OK(q.rebuild_all_indexes());
+#if CHRONICLEPULSE_ENABLE_METRICS
         uint64_t hits_before = q.metrics().index_hits;
+#endif
         CP_REQUIRE_OK(t_res.value().seek(321));
+#if CHRONICLEPULSE_ENABLE_METRICS
         CP_REQUIRE(q.metrics().index_hits > hits_before);
+#endif
         auto replayed2 = read_all_from(t_res.value(), 321);
         CP_REQUIRE_EQ(replayed2.size(), expected.size() - 321);
         for (size_t i = 0; i < replayed2.size(); ++i) {
@@ -333,7 +356,10 @@ CP_TEST(X03_CorruptedIndexCorruptedPayloadCorruptedLengthMissingSegmentOrphans) 
             CP_REQUIRE_OK(app.value().append(ByteSpan(p)));
             expected.push_back(std::move(p));
         }
+        CP_REQUIRE(count_segment_files(dir.path()) >= 3ULL);
+#if CHRONICLEPULSE_ENABLE_METRICS
         CP_REQUIRE(q_res.value().metrics().segment_rolls >= 2);
+#endif
     }
 
     // 1. Plant orphan candidate & higher segment beyond tail -> reopen MUST ignore & clean them!
@@ -492,7 +518,10 @@ CP_TEST(X03_PreallocFailureNoSpaceAndRecoveryAfterSpaceRestored) {
     CP_REQUIRE_OK(s61);
     CP_REQUIRE_EQ(s61.value(), 61ULL);
     committed.push_back(std::move(msg61));
+    CP_REQUIRE_EQ(count_segment_files(dir.path()), 2ULL);
+#if CHRONICLEPULSE_ENABLE_METRICS
     CP_REQUIRE_EQ(q.metrics().segment_rolls, 1ULL);
+#endif
 
     // 2. Real Linux kernel RLIMIT_FSIZE limit test (triggers real EFBIG on fallocate in seg 2!)
     // Fill seg 1 completely (61 records total: seq 61..121 => 61000 B of 61408 B usable):
@@ -501,7 +530,10 @@ CP_TEST(X03_PreallocFailureNoSpaceAndRecoveryAfterSpaceRestored) {
         CP_REQUIRE_OK(app.append(ByteSpan(p)));
         committed.push_back(std::move(p));
     }
+    CP_REQUIRE_EQ(count_segment_files(dir.path()), 2ULL);
+#if CHRONICLEPULSE_ENABLE_METRICS
     CP_REQUIRE_EQ(q.metrics().segment_rolls, 1ULL);
+#endif
 
     // Spawn a child? No, we can test RLIMIT_FSIZE in a forked child so parent's rlimit stays unlimited!
     // Wait: even simpler, lower soft RLIMIT_FSIZE to 32768 (< 65536 segment size), ignore SIGXFSZ,

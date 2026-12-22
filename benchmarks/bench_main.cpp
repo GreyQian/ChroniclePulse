@@ -793,6 +793,89 @@ void run_instrumentation_overhead_check() {
               << ns_per_pair << " ns/op | " << h.summary_us() << "\n";
 }
 
+// P02-4 Wait Strategy Counter-Example: 100 bursts of 10 msgs separated by 10 ms idle gaps (~1s total).
+// Measures idle CPU cost AND wake-from-idle latency across BusySpin, Yield, Hybrid, and Futex!
+void run_wait_burst_benchmark(const BenchConfig& bc) {
+    for (const char* wt_c : {"spin", "yield", "hybrid", "futex"}) {
+        const std::string wt(wt_c);
+        auto qdir = bc.base_dir / ("wait_burst_" + wt);
+        clean_dir(qdir);
+
+        QueueConfig qcfg;
+        qcfg.segment_size = 4ULL * 1024ULL * 1024ULL;
+        qcfg.max_message_size = 1024;
+        auto q = Queue::open(qdir, qcfg).value();
+
+        constexpr size_t kBursts = 100;
+        constexpr size_t kPerBurst = 10;
+        constexpr size_t kTotal = kBursts * kPerBurst;
+
+        auto opt = SubscribeOptions::Anonymous(StartPosition::Earliest());
+        opt.wait_strategy.type = parse_wait(wt);
+        opt.wait_strategy.spin_iterations = 200;
+        opt.wait_strategy.yield_iterations = 50;
+        opt.wait_strategy.futex_timeout_us = 2000;
+
+        LatencyHistogram first_wake_hist;
+        LatencyHistogram all_burst_hist;
+        ResourceSnapshot r_before = sample_self_resources();
+        std::atomic<bool> ready{false};
+
+        std::thread reader([&]() {
+            pin_current_thread_to_cpu(pick_cpu(1, bc.pin_cores));
+            auto tailer = q.subscribe(opt).value();
+            ready.store(true, std::memory_order_release);
+            for (size_t i = 0; i < kTotal; ++i) {
+                auto v = tailer.poll_wait(std::chrono::seconds(5));
+                if (!v.ok()) break;
+                uint64_t rns = monotonic_ns();
+                BenchPayloadHeader hdr{};
+                std::memcpy(&hdr, v.value().payload().data(), sizeof(hdr));
+                if (rns >= hdr.t1_ns) {
+                    uint64_t lat = rns - hdr.t1_ns;
+                    all_burst_hist.record(lat);
+                    if ((i % kPerBurst) == 0) {
+                        first_wake_hist.record(lat);
+                    }
+                }
+                v.value().advance();
+            }
+        });
+
+        while (!ready.load(std::memory_order_acquire)) std::this_thread::yield();
+
+        auto app = q.create_appender().value();
+        std::vector<std::byte> buf(64, std::byte{0x22});
+        for (size_t b = 0; b < kBursts; ++b) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            for (size_t j = 0; j < kPerBurst; ++j) {
+                uint64_t t1 = monotonic_ns();
+                BenchPayloadHeader hdr{t1, t1, 0, 1, b * kPerBurst + j};
+                std::memcpy(buf.data(), &hdr, sizeof(hdr));
+                (void)app.append(ByteSpan(buf));
+            }
+        }
+
+        reader.join();
+        ResourceSnapshot r_after = sample_self_resources();
+        double u_cpu = r_after.user_cpu_sec - r_before.user_cpu_sec;
+        double s_cpu = r_after.sys_cpu_sec - r_before.sys_cpu_sec;
+        long ctx = (r_after.vol_ctx_switches - r_before.vol_ctx_switches) +
+                   (r_after.invol_ctx_switches - r_before.invol_ctx_switches);
+
+        std::cout << std::fixed << std::setprecision(2)
+                  << "[WAIT-BURST 100x10 / 10ms idle] strategy=" << std::setw(6) << wt
+                  << " | wake_1st(" << first_wake_hist.summary_us() << ")"
+                  << " | all_msg(" << all_burst_hist.summary_us() << ")"
+                  << " | cpu=" << u_cpu << "u/" << s_cpu << "s"
+                  << " ctx=" << ctx << "\n";
+
+        q.close();
+        std::error_code ec;
+        std::filesystem::remove_all(qdir, ec);
+    }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -831,6 +914,10 @@ int main(int argc, char** argv) {
 
     if (bc.mode == "overhead") {
         run_instrumentation_overhead_check();
+        return 0;
+    }
+    if (bc.mode == "wait_burst") {
+        run_wait_burst_benchmark(bc);
         return 0;
     }
     if (bc.mode == "replay") {
