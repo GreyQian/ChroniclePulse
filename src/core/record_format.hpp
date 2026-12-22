@@ -12,6 +12,10 @@
 #include <limits>
 #include <pthread.h>
 
+#if defined(__SSE4_2__) && (defined(__x86_64__) || defined(_M_X64))
+#include <nmmintrin.h>
+#endif
+
 namespace chroniclepulse::detail {
 
 inline constexpr char kQueueMetaMagic[8] = {'C', 'P', 'Q', 'M', 'E', 'T', 'A', '\0'};
@@ -248,12 +252,16 @@ static_assert(offsetof(ControlBlock, corrupted_segment_id) == 448);
                                                         uint64_t sequence,
                                                         uint32_t payload_crc,
                                                         uint64_t aux) noexcept {
-    uint8_t buf[28];
-    std::memcpy(buf + 0, &state_word, 8);
-    std::memcpy(buf + 8, &sequence, 8);
-    std::memcpy(buf + 16, &payload_crc, 4);
-    std::memcpy(buf + 20, &aux, 8);
-    return crc32c(buf, sizeof(buf));
+#if defined(__SSE4_2__) && (defined(__x86_64__) || defined(_M_X64))
+    uint64_t crc = 0xFFFFFFFFULL;
+    crc = _mm_crc32_u64(crc, state_word);
+    crc = _mm_crc32_u64(crc, sequence);
+    crc = _mm_crc32_u32(static_cast<uint32_t>(crc), payload_crc);
+    crc = _mm_crc32_u64(crc, aux);
+    return static_cast<uint32_t>(~crc);
+#else
+    return crc32c_record_header_slow(state_word, sequence, payload_crc, aux);
+#endif
 }
 
 [[nodiscard]] inline uint32_t compute_queue_meta_crc(const QueueMetaFile& meta) noexcept {

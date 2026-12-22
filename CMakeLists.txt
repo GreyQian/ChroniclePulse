@@ -119,12 +119,18 @@ target_compile_definitions(chroniclepulse_core
         CHRONICLEPULSE_ENABLE_FAULT_INJECTION=$<BOOL:${CHRONICLEPULSE_ENABLE_FAULT_INJECTION}>
 )
 
-# Enable SSE4.2 CRC32C intrinsic on x86_64 if supported by compiler
+# Enable SSE4.2 + PCLMULQDQ CRC32C intrinsics on x86_64 if supported by compiler
 include(CheckCXXCompilerFlag)
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
     check_cxx_compiler_flag("-msse4.2" COMPILER_SUPPORTS_SSE42)
+    check_cxx_compiler_flag("-mpclmul" COMPILER_SUPPORTS_PCLMUL)
     if(COMPILER_SUPPORTS_SSE42)
-        set_source_files_properties(src/storage/crc32c.cpp PROPERTIES COMPILE_OPTIONS "-msse4.2")
+        if(COMPILER_SUPPORTS_PCLMUL)
+            set_source_files_properties(src/storage/crc32c.cpp PROPERTIES COMPILE_OPTIONS "-msse4.2;-mpclmul")
+            target_compile_definitions(chroniclepulse_core PRIVATE CHRONICLEPULSE_HAS_PCLMUL_CRC32C=1)
+        else()
+            set_source_files_properties(src/storage/crc32c.cpp PROPERTIES COMPILE_OPTIONS "-msse4.2")
+        endif()
         target_compile_definitions(chroniclepulse_core PRIVATE CHRONICLEPULSE_HAS_SSE42_CRC32C=1)
     endif()
 endif()
