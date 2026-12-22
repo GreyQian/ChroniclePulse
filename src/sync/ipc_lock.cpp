@@ -8,6 +8,10 @@
 #include <sys/file.h>
 #include <unistd.h>
 
+#if defined(__x86_64__) || defined(_M_X64)
+#include <immintrin.h>
+#endif
+
 namespace chroniclepulse::detail {
 
 FlockGuard::FlockGuard(FlockGuard&& other) noexcept : fd_(std::move(other.fd_)) {}
@@ -185,7 +189,23 @@ Status ControlBlockHandle::lock_write(bool& out_owner_dead) {
     if (cb == nullptr) {
         return Status::Error(ErrorCode::PermissionDenied, "control block is read-only");
     }
-    int rc = ::pthread_mutex_lock(&cb->write_mutex);
+    // Bounded adaptive user-space trylock spin (~1-2 us) before kernel futex wait.
+    // Preserves full PTHREAD_MUTEX_ROBUST EOWNERDEAD / ENOTRECOVERABLE semantics.
+    int rc = ::pthread_mutex_trylock(&cb->write_mutex);
+    if (rc == EBUSY) {
+        for (int spin = 0; spin < 64; ++spin) {
+#if defined(__x86_64__) || defined(_M_X64)
+            _mm_pause();
+#endif
+            rc = ::pthread_mutex_trylock(&cb->write_mutex);
+            if (rc != EBUSY) {
+                break;
+            }
+        }
+        if (rc == EBUSY) {
+            rc = ::pthread_mutex_lock(&cb->write_mutex);
+        }
+    }
     if (rc == 0) {
         cb->last_owner_pid = ::getpid();
         return Status::Ok();
