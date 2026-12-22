@@ -206,8 +206,8 @@ inline int run_all_tests(int argc, char** argv) {
 
 #define CP_REQUIRE_EQ(lhs, rhs)                                                    \
     do {                                                                           \
-        const auto& cp_lhs_ = (lhs);                                               \
-        const auto& cp_rhs_ = (rhs);                                               \
+        auto cp_lhs_ = (lhs);                                                      \
+        auto cp_rhs_ = (rhs);                                                      \
         if (!(cp_lhs_ == cp_rhs_)) {                                               \
             std::ostringstream cp_oss_;                                            \
             cp_oss_ << __FILE__ << ":" << __LINE__ << ": expected " << #lhs        \

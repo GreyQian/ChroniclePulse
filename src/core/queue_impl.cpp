@@ -1,0 +1,787 @@
+#include "core/queue_impl.hpp"
+#include "chroniclepulse/platform.hpp"
+#include "recovery/fault_injection.hpp"
+#include "storage/filesystem.hpp"
+#include "storage/metadata.hpp"
+
+#include <cstring>
+#include <fcntl.h>
+#include <mutex>
+#include <unistd.h>
+
+namespace chroniclepulse::detail {
+
+namespace {
+
+bool is_valid_candidate_or_higher_segment(const std::string& filename,
+                                          SegmentId tail_seg_id) {
+    if (filename.rfind("cand_", 0) == 0 && filename.size() > 4 &&
+        filename.compare(filename.size() - 4, 4, ".tmp") == 0) {
+        return true;
+    }
+    if (filename.rfind("seg_", 0) == 0 && filename.size() == 18 &&
+        filename.compare(14, 4, ".cpq") == 0) {
+        try {
+            SegmentId id = std::stoull(filename.substr(4, 10));
+            return id > tail_seg_id;
+        } catch (...) {
+            return false;
+        }
+    }
+    return false;
+}
+
+}  // namespace
+
+QueueImpl::~QueueImpl() {
+    close();
+}
+
+void QueueImpl::close() noexcept {
+    bool expected = false;
+    if (!closed_.compare_exchange_strong(expected, true, std::memory_order_acq_rel)) {
+        return;
+    }
+    {
+        std::unique_lock<std::shared_mutex> lk(seg_cache_mu_);
+        seg_cache_.clear();
+    }
+    alive_lock_.unlock();
+}
+
+Result<std::shared_ptr<QueueImpl>> QueueImpl::open(const std::filesystem::path& dir,
+                                                   const QueueConfig& config) {
+    if (dir.empty()) {
+        return Status::Error(ErrorCode::InvalidArgument, "queue directory path is empty");
+    }
+
+    // 1. Verify filesystem is a supported local POSIX filesystem (F01).
+    auto fs_res = probe_filesystem(dir, config.allow_tmpfs);
+    if (!fs_res) {
+        return fs_res.status();
+    }
+    if (!fs_res.value().supported) {
+        return Status::Error(ErrorCode::UnsupportedPlatform,
+                             "unsupported filesystem (" + fs_res.value().fs_name +
+                                 "): " + fs_res.value().reason);
+    }
+
+    auto impl = std::shared_ptr<QueueImpl>(new QueueImpl());
+    impl->dir_ = dir;
+    impl->locks_dir_ = dir / "locks";
+    impl->runtime_dir_ = dir / "runtime";
+    impl->segments_dir_ = dir / "segments";
+    impl->indexes_dir_ = dir / "indexes";
+    impl->subscriptions_dir_ = dir / "subscriptions";
+    impl->config_ = config;
+
+    const auto meta_path = dir / "queue.meta";
+
+    // 2. ReadOnly open path: NEVER creates or modifies any file in dir!
+    if (config.open_mode == OpenMode::ReadOnly) {
+        std::error_code ec;
+        if (!std::filesystem::exists(meta_path, ec)) {
+            return Status::Error(ErrorCode::NotFound,
+                                 "queue.meta not found in " + dir.string());
+        }
+        auto loaded = load_queue_meta(meta_path, config);
+        if (!loaded) {
+            return loaded.status();
+        }
+        impl->queue_id_ = loaded.value().queue_id;
+        impl->config_ = loaded.value().effective_config;
+        impl->config_.open_mode = OpenMode::ReadOnly;
+
+        // Verify at least segment 0 exists and is valid.
+        auto seg0 = impl->get_or_open_segment(0, false);
+        if (!seg0) {
+            return seg0.status();
+        }
+        return impl;
+    }
+
+    // 3. Read-Write open path: prepare directories before locking if allowed.
+    std::error_code ec;
+    const bool meta_exists_before = std::filesystem::exists(meta_path, ec);
+    if (config.open_mode == OpenMode::OpenExisting && !meta_exists_before) {
+        return Status::Error(ErrorCode::NotFound, "queue does not exist: " + dir.string());
+    }
+    if (config.open_mode == OpenMode::CreateNew && meta_exists_before) {
+        return Status::Error(ErrorCode::AlreadyExists,
+                             "queue already exists: " + dir.string());
+    }
+
+    for (const auto& d : {impl->dir_, impl->locks_dir_, impl->runtime_dir_,
+                          impl->segments_dir_, impl->indexes_dir_, impl->subscriptions_dir_}) {
+        auto st = create_directory_if_missing(d);
+        if (!st.ok()) {
+            return st;
+        }
+    }
+
+    // 4. Acquire exclusive init.lock to serialize concurrent opens and cold-start recovery.
+    auto init_lock_res = FlockGuard::lock_exclusive(impl->locks_dir_ / "init.lock", false);
+    if (!init_lock_res) {
+        return init_lock_res.status();
+    }
+    FlockGuard init_lock = std::move(init_lock_res.value());
+
+    // Re-check queue.meta inside init.lock to eliminate TOCTOU across processes!
+    const bool meta_exists = std::filesystem::exists(meta_path, ec);
+    if (config.open_mode == OpenMode::CreateNew && meta_exists) {
+        return Status::Error(ErrorCode::AlreadyExists,
+                             "queue already exists: " + dir.string());
+    }
+    if (config.open_mode == OpenMode::OpenExisting && !meta_exists) {
+        return Status::Error(ErrorCode::NotFound, "queue does not exist: " + dir.string());
+    }
+
+    bool newly_created = false;
+    Result<LoadedQueueMeta> meta_res =
+        meta_exists ? load_queue_meta(meta_path, config)
+                    : create_queue_meta(impl->dir_, config);
+    if (!meta_res) {
+        return meta_res.status();
+    }
+    newly_created = !meta_exists;
+    impl->queue_id_ = meta_res.value().queue_id;
+    impl->config_ = meta_res.value().effective_config;
+
+    // 5. Probe alive.lock: LOCK_EX|LOCK_NB succeeds iff ZERO active participants exist.
+    const auto alive_lock_path = impl->locks_dir_ / "alive.lock";
+    const auto ctrl_path = impl->runtime_dir_ / "control.shm";
+
+    auto alive_ex = FlockGuard::lock_exclusive(alive_lock_path, true);
+    if (alive_ex.ok()) {
+        // Cold start: we are the sole participant. Recover authoritative tail and rebuild control.shm.
+        impl->alive_lock_ = std::move(alive_ex.value());
+
+        auto tail_res = impl->cold_start_recover_segments(newly_created);
+        if (!tail_res) {
+            return tail_res.status();
+        }
+        const TailLocation& tail = tail_res.value();
+
+        auto ctrl_res = ControlBlockHandle::create_fresh(
+            ctrl_path, impl->queue_id_, tail.segment_id, tail.offset,
+            tail.next_sequence, tail.prev_record_offset);
+        if (!ctrl_res) {
+            return ctrl_res.status();
+        }
+        impl->control_ = std::move(ctrl_res.value());
+
+        // Atomically downgrade alive.lock from LOCK_EX to LOCK_SH while still holding init.lock.
+        auto dg = impl->alive_lock_.downgrade_to_shared();
+        if (!dg.ok()) {
+            return dg;
+        }
+    } else if (alive_ex.error_code() == ErrorCode::SubscriptionBusy) {
+        // Active participants exist: take LOCK_SH and attach to existing control.shm.
+        auto alive_sh = FlockGuard::lock_shared(alive_lock_path, false);
+        if (!alive_sh) {
+            return alive_sh.status();
+        }
+        impl->alive_lock_ = std::move(alive_sh.value());
+
+        auto ctrl_res = ControlBlockHandle::attach_existing(ctrl_path, impl->queue_id_, true);
+        if (!ctrl_res) {
+            return ctrl_res.status();
+        }
+        impl->control_ = std::move(ctrl_res.value());
+    } else {
+        return alive_ex.status();
+    }
+
+    init_lock.unlock();
+    return impl;
+}
+
+Result<std::shared_ptr<Segment>> QueueImpl::get_or_open_segment(SegmentId id, bool writable) {
+    if (writable && is_read_only()) {
+        return Status::Error(ErrorCode::PermissionDenied,
+                             "cannot open writable segment on read-only queue");
+    }
+    {
+        std::shared_lock<std::shared_mutex> lk(seg_cache_mu_);
+        auto it = seg_cache_.find(id);
+        if (it != seg_cache_.end()) {
+            if (!writable || it->second->writable()) {
+                return it->second;
+            }
+        }
+    }
+
+    std::unique_lock<std::shared_mutex> lk(seg_cache_mu_);
+    auto it = seg_cache_.find(id);
+    if (it != seg_cache_.end()) {
+        if (!writable || it->second->writable()) {
+            return it->second;
+        }
+    }
+
+    auto seg_path = segments_dir_ / segment_filename(id);
+    auto seg_res = Segment::open_existing(
+        seg_path, queue_id_, id, config_.segment_size, writable);
+    if (!seg_res) {
+        return seg_res.status();
+    }
+    seg_cache_[id] = seg_res.value();
+    return seg_res.value();
+}
+
+void QueueImpl::cache_segment(const std::shared_ptr<Segment>& seg) {
+    if (!seg) {
+        return;
+    }
+    std::unique_lock<std::shared_mutex> lk(seg_cache_mu_);
+    seg_cache_[seg->segment_id()] = seg;
+}
+
+void QueueImpl::cleanup_orphan_files_after_tail(SegmentId tail_seg_id) noexcept {
+    std::error_code ec;
+    for (const auto& entry : std::filesystem::directory_iterator(segments_dir_, ec)) {
+        if (!entry.is_regular_file(ec)) {
+            continue;
+        }
+        const std::string fname = entry.path().filename().string();
+        if (is_valid_candidate_or_higher_segment(fname, tail_seg_id)) {
+            ::unlink(entry.path().c_str());
+        }
+    }
+}
+
+Result<TailLocation> QueueImpl::cold_start_recover_segments(bool create_seg0_if_missing) {
+    auto seg0_path = segments_dir_ / segment_filename(0);
+    std::error_code ec;
+    std::shared_ptr<Segment> seg;
+
+    if (!std::filesystem::exists(seg0_path, ec)) {
+        if (!create_seg0_if_missing) {
+            return Status::Error(ErrorCode::MissingSegment,
+                                 "existing queue is missing segment 0");
+        }
+        auto created = Segment::create_new(
+            segments_dir_, queue_id_, 0, 0, config_.segment_size,
+            config_.sync_mode, false, nullptr);
+        if (!created) {
+            return created.status();
+        }
+        seg = created.value();
+        cache_segment(seg);
+        return TailLocation{0, kSegmentHeaderSize, 0, 0, seg};
+    }
+
+    auto seg_res = get_or_open_segment(0, true);
+    if (!seg_res) {
+        return seg_res.status();
+    }
+    seg = seg_res.value();
+    if (seg->base_sequence() != 0) {
+        return Status::Error(ErrorCode::CorruptedData,
+                             "segment 0 base_sequence must be 0");
+    }
+
+    SegmentId seg_id = 0;
+    uint64_t offset = kSegmentHeaderSize;
+    Sequence expected_seq = 0;
+    uint64_t prev_offset = 0;
+    const bool verify_crc = (config_.checksum_mode == ChecksumMode::Crc32c);
+
+    while (true) {
+        auto slot = seg->inspect_slot(offset, expected_seq, config_.max_message_size, verify_crc);
+        if (slot.kind == ReadRecordResult::Kind::Committed) {
+            prev_offset = offset;
+            offset = slot.next_offset;
+            expected_seq = slot.sequence + 1;
+            continue;
+        }
+        if (slot.kind == ReadRecordResult::Kind::Sealed) {
+            SegmentId next_id = slot.sealed.next_segment_id;
+            Sequence next_base = slot.sealed.next_base_sequence;
+            auto next_seg_res = get_or_open_segment(next_id, true);
+            if (!next_seg_res) {
+                return next_seg_res.status();
+            }
+            if (next_seg_res.value()->base_sequence() != next_base) {
+                return Status::Error(ErrorCode::CorruptedData,
+                                     "chained segment base_sequence mismatch");
+            }
+            seg = next_seg_res.value();
+            seg_id = next_id;
+            offset = kSegmentHeaderSize;
+            prev_offset = 0;
+            continue;
+        }
+        if (slot.kind == ReadRecordResult::Kind::NoData) {
+            // If interrupted mid-write (Writing), cleanly reset tail slot to Empty.
+            uint64_t raw = seg->load_state_acquire(offset);
+            if (decode_state(raw) == RecordState::Writing) {
+                seg->abort_write(offset);
+            }
+            break;
+        }
+        // CorruptedData: never truncate or silently skip!
+        return slot.error;
+    }
+
+    cleanup_orphan_files_after_tail(seg_id);
+    return TailLocation{seg_id, offset, expected_seq, prev_offset, seg};
+}
+
+Status QueueImpl::recover_tail_after_owner_dead_locked() {
+    if (control_.is_corrupted()) {
+        return Status::Error(ErrorCode::CorruptedData,
+                             "queue already marked corrupted; refusing write recovery");
+    }
+
+    const ControlBlock* cb = control_.block();
+    SegmentId hint_seg_id =
+        std::atomic_ref<uint64_t>(const_cast<uint64_t&>(cb->active_segment_id))
+            .load(std::memory_order_acquire);
+    uint64_t hint_offset =
+        std::atomic_ref<uint64_t>(const_cast<uint64_t&>(cb->tail_offset))
+            .load(std::memory_order_acquire);
+    Sequence hint_seq =
+        std::atomic_ref<uint64_t>(const_cast<uint64_t&>(cb->published_seq_end))
+            .load(std::memory_order_acquire);
+    uint64_t hint_prev =
+        std::atomic_ref<uint64_t>(const_cast<uint64_t&>(cb->prev_record_offset))
+            .load(std::memory_order_acquire);
+
+    const bool verify_crc = (config_.checksum_mode == ChecksumMode::Crc32c);
+    std::shared_ptr<Segment> seg;
+    SegmentId seg_id = 0;
+    uint64_t offset = kSegmentHeaderSize;
+    Sequence expected_seq = 0;
+    uint64_t prev_offset = 0;
+
+    // Attempt O(1) verification of control block hint boundary first.
+    bool hint_verified = false;
+    auto hint_seg_res = get_or_open_segment(hint_seg_id, true);
+    if (hint_seg_res.ok()) {
+        auto candidate = hint_seg_res.value();
+        if (hint_offset == kSegmentHeaderSize && hint_prev == 0 &&
+            candidate->base_sequence() == hint_seq) {
+            hint_verified = true;
+        } else if (hint_prev >= kSegmentHeaderSize && hint_prev < hint_offset &&
+                   hint_seq > candidate->base_sequence()) {
+            auto prev_check = candidate->verify_committed_at(
+                hint_prev, hint_seq - 1, config_.max_message_size, verify_crc);
+            if (prev_check.kind == ReadRecordResult::Kind::Committed &&
+                prev_check.next_offset == hint_offset) {
+                hint_verified = true;
+            }
+        }
+        if (hint_verified) {
+            seg = candidate;
+            seg_id = hint_seg_id;
+            offset = hint_offset;
+            expected_seq = hint_seq;
+            prev_offset = hint_prev;
+        }
+    }
+
+    // Fallback: scan from segment 0 along the authoritative published chain.
+    if (!hint_verified) {
+        auto seg0 = get_or_open_segment(0, true);
+        if (!seg0) {
+            control_.mark_corrupted(0, 0, 0, seg0.error_code());
+            return seg0.status();
+        }
+        seg = seg0.value();
+        seg_id = 0;
+        offset = kSegmentHeaderSize;
+        expected_seq = 0;
+        prev_offset = 0;
+    }
+
+    CP_FAULT_POINT(RecoveryMidRepair);
+
+    while (true) {
+        auto slot = seg->inspect_slot(offset, expected_seq, config_.max_message_size, verify_crc);
+        if (slot.kind == ReadRecordResult::Kind::Committed) {
+            prev_offset = offset;
+            offset = slot.next_offset;
+            expected_seq = slot.sequence + 1;
+            continue;
+        }
+        if (slot.kind == ReadRecordResult::Kind::Sealed) {
+            auto next_seg_res = get_or_open_segment(slot.sealed.next_segment_id, true);
+            if (!next_seg_res) {
+                control_.mark_corrupted(seg_id, offset, expected_seq, next_seg_res.error_code());
+                return next_seg_res.status();
+            }
+            if (next_seg_res.value()->base_sequence() != slot.sealed.next_base_sequence) {
+                control_.mark_corrupted(slot.sealed.next_segment_id, 0,
+                                        slot.sealed.next_base_sequence, ErrorCode::CorruptedData);
+                return Status::Error(ErrorCode::CorruptedData,
+                                     "recovery detected chained segment base_sequence mismatch");
+            }
+            seg = next_seg_res.value();
+            seg_id = seg->segment_id();
+            offset = kSegmentHeaderSize;
+            prev_offset = 0;
+            continue;
+        }
+        if (slot.kind == ReadRecordResult::Kind::NoData) {
+            uint64_t raw = seg->load_state_acquire(offset);
+            if (decode_state(raw) == RecordState::Writing) {
+                seg->abort_write(offset);
+            }
+            break;
+        }
+        // Corrupted committed record or illegal slot state: DO NOT mark mutex consistent!
+        control_.mark_corrupted(seg_id, offset, expected_seq, slot.error.code);
+        return slot.error;
+    }
+
+    control_.store_tail_hints(seg_id, offset, expected_seq, prev_offset);
+    auto mc = control_.mark_consistent();
+    if (!mc.ok()) {
+        return mc;
+    }
+    metrics_.inc_lock_recoveries();
+    return Status::Ok();
+}
+
+Status QueueImpl::acquire_write_lock_and_recover() {
+    if (is_read_only()) {
+        return Status::Error(ErrorCode::PermissionDenied, "queue is read-only");
+    }
+    if (control_.is_corrupted()) {
+        return Status::Error(ErrorCode::CorruptedData,
+                             "queue is marked corrupted; writes disabled");
+    }
+    bool owner_dead = false;
+    auto st = control_.lock_write(owner_dead);
+    if (!st.ok()) {
+        return st;
+    }
+    if (owner_dead) {
+        auto rec = recover_tail_after_owner_dead_locked();
+        if (!rec.ok()) {
+            // Intentionally unlock WITHOUT calling pthread_mutex_consistent -> ENOTRECOVERABLE!
+            control_.unlock_write();
+            return rec;
+        }
+    }
+    if (control_.is_corrupted()) {
+        control_.unlock_write();
+        return Status::Error(ErrorCode::CorruptedData,
+                             "queue is marked corrupted; writes disabled");
+    }
+    return Status::Ok();
+}
+
+void QueueImpl::release_write_lock() noexcept {
+    control_.unlock_write();
+}
+
+Result<TailLocation> QueueImpl::current_tail_locked() {
+    const ControlBlock* cb = control_.block();
+    SegmentId seg_id = cb->active_segment_id;
+    uint64_t offset = cb->tail_offset;
+    Sequence next_seq = cb->published_seq_end;
+    uint64_t prev_off = cb->prev_record_offset;
+
+    auto seg_res = get_or_open_segment(seg_id, true);
+    if (!seg_res) {
+        return seg_res.status();
+    }
+    return TailLocation{seg_id, offset, next_seq, prev_off, seg_res.value()};
+}
+
+Result<TailLocation> QueueImpl::ensure_space_for_record_locked(const TailLocation& tail,
+                                                               size_t payload_len) {
+    if (tail.segment->can_fit_record(tail.offset, payload_len)) {
+        return tail;
+    }
+    // Single-segment boundary in M2; M3 replaces this with automatic segment rolling.
+    return Status::Error(ErrorCode::NoSpace,
+                         "current segment full (segment rolling enabled in M3)");
+}
+
+Result<TailLocation> QueueImpl::scan_committed_tail_lockfree() {
+    const bool verify_crc = (config_.checksum_mode == ChecksumMode::Crc32c);
+    SegmentId seg_id = 0;
+    uint64_t offset = kSegmentHeaderSize;
+    Sequence expected_seq = 0;
+    uint64_t prev_offset = 0;
+
+    if (control_.valid()) {
+        const ControlBlock* cb = control_.block();
+        // Start from control hint if verified; otherwise fall back to seg 0.
+        SegmentId h_seg = std::atomic_ref<uint64_t>(const_cast<uint64_t&>(cb->active_segment_id))
+                              .load(std::memory_order_acquire);
+        uint64_t h_off = std::atomic_ref<uint64_t>(const_cast<uint64_t&>(cb->tail_offset))
+                             .load(std::memory_order_acquire);
+        Sequence h_seq = std::atomic_ref<uint64_t>(const_cast<uint64_t&>(cb->published_seq_end))
+                             .load(std::memory_order_acquire);
+        uint64_t h_prev = std::atomic_ref<uint64_t>(const_cast<uint64_t&>(cb->prev_record_offset))
+                              .load(std::memory_order_acquire);
+
+        auto seg_res = get_or_open_segment(h_seg, false);
+        if (seg_res.ok()) {
+            auto s = seg_res.value();
+            if (h_off == kSegmentHeaderSize && h_prev == 0 && s->base_sequence() == h_seq) {
+                seg_id = h_seg;
+                offset = h_off;
+                expected_seq = h_seq;
+                prev_offset = h_prev;
+            } else if (h_prev >= kSegmentHeaderSize && h_prev < h_off &&
+                       h_seq > s->base_sequence()) {
+                auto chk = s->verify_committed_at(h_prev, h_seq - 1,
+                                                  config_.max_message_size, false);
+                if (chk.kind == ReadRecordResult::Kind::Committed && chk.next_offset == h_off) {
+                    seg_id = h_seg;
+                    offset = h_off;
+                    expected_seq = h_seq;
+                    prev_offset = h_prev;
+                }
+            }
+        }
+    }
+
+    auto seg_res = get_or_open_segment(seg_id, false);
+    if (!seg_res) {
+        return seg_res.status();
+    }
+    auto seg = seg_res.value();
+
+    while (true) {
+        auto slot = seg->inspect_slot(offset, expected_seq, config_.max_message_size, verify_crc);
+        if (slot.kind == ReadRecordResult::Kind::Committed) {
+            prev_offset = offset;
+            offset = slot.next_offset;
+            expected_seq = slot.sequence + 1;
+            continue;
+        }
+        if (slot.kind == ReadRecordResult::Kind::Sealed) {
+            auto next_res = get_or_open_segment(slot.sealed.next_segment_id, false);
+            if (!next_res) {
+                return next_res.status();
+            }
+            seg = next_res.value();
+            seg_id = seg->segment_id();
+            offset = kSegmentHeaderSize;
+            prev_offset = 0;
+            continue;
+        }
+        if (slot.kind == ReadRecordResult::Kind::NoData) {
+            break;
+        }
+        return slot.error;
+    }
+
+    return TailLocation{seg_id, offset, expected_seq, prev_offset, seg};
+}
+
+Sequence QueueImpl::tail_sequence() const noexcept {
+    if (control_.valid()) {
+        return control_.load_published_seq_end();
+    }
+    auto* self = const_cast<QueueImpl*>(this);
+    auto res = self->scan_committed_tail_lockfree();
+    return res.ok() ? res.value().next_sequence : 0;
+}
+
+Status QueueImpl::flush() {
+    if (is_read_only()) {
+        return Status::Error(ErrorCode::PermissionDenied, "cannot flush read-only queue");
+    }
+    std::vector<std::shared_ptr<Segment>> segs;
+    {
+        std::shared_lock<std::shared_mutex> lk(seg_cache_mu_);
+        segs.reserve(seg_cache_.size());
+        for (const auto& [id, seg] : seg_cache_) {
+            segs.push_back(seg);
+        }
+    }
+    for (const auto& seg : segs) {
+        auto st = seg->sync_data();
+        if (!st.ok()) {
+            return st;
+        }
+    }
+    return Status::Ok();
+}
+
+Status QueueImpl::rebuild_index(SegmentId) {
+    return Status::Error(ErrorCode::Unsupported, "sparse index enabled in M3");
+}
+
+Status QueueImpl::rebuild_all_indexes() {
+    return Status::Error(ErrorCode::Unsupported, "sparse index enabled in M3");
+}
+
+}  // namespace chroniclepulse::detail
+
+namespace chroniclepulse {
+
+Queue::Queue(std::shared_ptr<detail::QueueImpl> impl) : impl_(std::move(impl)) {}
+Queue::Queue(Queue&& other) noexcept = default;
+Queue& Queue::operator=(Queue&& other) noexcept = default;
+Queue::~Queue() = default;
+
+Result<Queue> Queue::open(const std::filesystem::path& dir, const QueueConfig& config) {
+    auto res = detail::QueueImpl::open(dir, config);
+    if (!res) {
+        return res.status();
+    }
+    return Queue(std::move(res.value()));
+}
+
+Result<Appender> Queue::create_appender() {
+    if (!impl_) {
+        return Status::Error(ErrorCode::InvalidArgument, "queue is closed");
+    }
+    if (impl_->is_read_only()) {
+        return Status::Error(ErrorCode::PermissionDenied,
+                             "cannot create appender on read-only queue");
+    }
+    return Appender(impl_);
+}
+
+Result<Tailer> Queue::subscribe(const SubscribeOptions& options) {
+    if (!impl_) {
+        return Status::Error(ErrorCode::InvalidArgument, "queue is closed");
+    }
+    if (options.name.has_value()) {
+        if (impl_->is_read_only()) {
+            return Status::Error(ErrorCode::PermissionDenied,
+                                 "named subscription requires write permission (never downgraded to anonymous)");
+        }
+        return Status::Error(ErrorCode::Unsupported,
+                             "named subscriptions enabled in M5");
+    }
+
+    auto state = std::make_shared<detail::TailerState>();
+    state->is_named = false;
+    state->wait_strategy = WaitStrategy(options.wait_strategy);
+
+    if (options.start_position.kind == StartPositionKind::Earliest) {
+        auto seg0 = impl_->get_or_open_segment(0, false);
+        if (!seg0) {
+            return seg0.status();
+        }
+        state->current_segment_id = 0;
+        state->current_offset = kSegmentHeaderSize;
+        state->next_sequence = 0;
+        state->cached_segment = seg0.value();
+    } else if (options.start_position.kind == StartPositionKind::Latest) {
+        auto tail = impl_->scan_committed_tail_lockfree();
+        if (!tail) {
+            return tail.status();
+        }
+        state->current_segment_id = tail.value().segment_id;
+        state->current_offset = tail.value().offset;
+        state->next_sequence = tail.value().next_sequence;
+        state->cached_segment = tail.value().segment;
+    } else {
+        // AtSequence(s): linear scan from seg 0 for M2; M3 accelerates via sparse index.
+        const Sequence target = options.start_position.sequence;
+        auto seg0 = impl_->get_or_open_segment(0, false);
+        if (!seg0) {
+            return seg0.status();
+        }
+        auto seg = seg0.value();
+        uint64_t off = kSegmentHeaderSize;
+        Sequence cur_seq = 0;
+        const bool verify_crc = (impl_->config().checksum_mode == ChecksumMode::Crc32c);
+        while (cur_seq < target) {
+            auto slot = seg->inspect_slot(off, cur_seq, impl_->config().max_message_size, verify_crc);
+            if (slot.kind == detail::ReadRecordResult::Kind::Committed) {
+                off = slot.next_offset;
+                cur_seq = slot.sequence + 1;
+                continue;
+            }
+            if (slot.kind == detail::ReadRecordResult::Kind::Sealed) {
+                auto next_seg = impl_->get_or_open_segment(slot.sealed.next_segment_id, false);
+                if (!next_seg) {
+                    return next_seg.status();
+                }
+                seg = next_seg.value();
+                off = kSegmentHeaderSize;
+                continue;
+            }
+            if (slot.kind == detail::ReadRecordResult::Kind::NoData) {
+                return Status::Error(ErrorCode::OutOfRange,
+                                     "target start sequence exceeds committed tail");
+            }
+            return slot.error;
+        }
+        state->current_segment_id = seg->segment_id();
+        state->current_offset = off;
+        state->next_sequence = target;
+        state->cached_segment = seg;
+    }
+
+    return Tailer(impl_, std::move(state));
+}
+
+void Queue::close() noexcept {
+    if (impl_) {
+        impl_->close();
+        impl_.reset();
+    }
+}
+
+QueueId Queue::queue_id() const noexcept {
+    return impl_ ? impl_->queue_id() : QueueId{};
+}
+
+const std::filesystem::path& Queue::directory() const noexcept {
+    static const std::filesystem::path kEmpty;
+    return impl_ ? impl_->directory() : kEmpty;
+}
+
+const QueueConfig& Queue::config() const noexcept {
+    static const QueueConfig kDefault{};
+    return impl_ ? impl_->config() : kDefault;
+}
+
+bool Queue::is_read_only() const noexcept {
+    return impl_ ? impl_->is_read_only() : true;
+}
+
+Sequence Queue::tail_sequence() const noexcept {
+    return impl_ ? impl_->tail_sequence() : 0;
+}
+
+std::optional<Sequence> Queue::last_sequence() const noexcept {
+    if (!impl_) {
+        return std::nullopt;
+    }
+    Sequence end = impl_->tail_sequence();
+    if (end == 0) {
+        return std::nullopt;
+    }
+    return end - 1;
+}
+
+Status Queue::flush() {
+    if (!impl_) {
+        return Status::Error(ErrorCode::InvalidArgument, "queue is closed");
+    }
+    return impl_->flush();
+}
+
+Status Queue::rebuild_index(SegmentId segment_id) {
+    if (!impl_) {
+        return Status::Error(ErrorCode::InvalidArgument, "queue is closed");
+    }
+    return impl_->rebuild_index(segment_id);
+}
+
+Status Queue::rebuild_all_indexes() {
+    if (!impl_) {
+        return Status::Error(ErrorCode::InvalidArgument, "queue is closed");
+    }
+    return impl_->rebuild_all_indexes();
+}
+
+MetricsSnapshot Queue::metrics() const noexcept {
+    return impl_ ? impl_->metrics().snapshot() : MetricsSnapshot{};
+}
+
+}  // namespace chroniclepulse

@@ -6,7 +6,7 @@
 
 - **当前分支**：`feature/phase1-queue`
 - **基线提交**：`e491705`（`main`）
-- **当前里程碑**：M1 已完成（F01 全部通过），即将进入 **M2（最小单段日志）**
+- **当前里程碑**：M2 已完成（F02 及 X01 发布窗口与 X01-b 防幽灵记录通过），即将进入 **M3（文件切段、索引与历史回放）**
 - **开发环境**：
   - OS：Ubuntu 22.04.5 LTS，Linux `6.8.0-90-generic` x86_64
   - CPU：12th Gen Intel Core i5-12600KF（6 P-core / 12T: CPU 0..11 @ 4.9 GHz；4 E-core / 4T: CPU 12..15 @ 3.6 GHz，NUMA 1 节点）
@@ -19,9 +19,9 @@
 | 里程碑 | 状态 | 对应验收 | 关键提交 | 备注 |
 | --- | --- | --- | --- | --- |
 | M0 · 规格冻结与设计评审 | 已完成 | 设计走查 | `2e22ec8` | 已冻结 `docs/spec-v1.md` 与 `docs/decisions.md` |
-| M1 · 工程基础与 Linux 平台验证 | 已完成 | F01（通过） | 待提交（本卡） | C++20/23、Core-only、ASan/UBSan、TSan 全过；跨进程异地址原子通信 50k 轮与 `EOWNERDEAD` 实测通过 |
-| M2 · 最小单段日志 | 进行中 | F02、X01 发布窗口 | — | 下一步立即执行 |
-| M3 · 切段、索引与历史回放 | 待开始 | F03、X03 | — | — |
+| M1 · 工程基础与 Linux 平台验证 | 已完成 | F01（通过） | `1ea94f9` | C++20/23、Core-only、ASan/UBSan、TSan 全过；跨进程异地址原子通信 50k 轮与 `EOWNERDEAD` 实测通过 |
+| M2 · 最小单段日志 | 已完成 | F02、X01 发布窗口（通过） | 待提交（本卡） | 单段原子提交、全边界长度、防幽灵记录 X01-b、5 个发布暂停窗口、ASan/UBSan/TSan 全过 |
+| M3 · 切段、索引与历史回放 | 进行中 | F03、X03 | — | 下一步立即执行 |
 | M4 · MPMC 广播与跨进程 IPC | 待开始 | C01–C03、X01 | — | — |
 | M5 · 命名消费者与断点续读 | 待开始 | F04、X02 | — | — |
 | M6 · 正确性验证与性能基线 | 待开始 | F/C/X + P01 | — | — |
@@ -49,3 +49,18 @@
   - `cp_probe .`（ext4）与 `cp_probe /dev/shm`（tmpfs）均返回 `overall_supported=YES`，SSE4.2 CRC32C 硬件加速可用。
 - **阻塞项**：无。
 - **下一步**：进入 M2，实现单段文件映射、记录二进制编码、原子提交协议、测试暂停点（X01 发布窗口）、`Queue` / `Appender` / `Tailer` / `ReadView` / `WriteReservation` 核心骨架及 F02 验收。
+
+### M2 · 最小单段日志
+- **任务与基线**：M2.1–M2.3，起始提交 `1ea94f9`。
+- **行为变化**：
+  - 实现 `QueueMetaFile`、`SegmentHeader`、`RecordHeader`、`ControlBlock` 二进制格式及溢出安全校验。
+  - 实现 `FileMapping`、`Segment`、`ControlBlockHandle`、`FlockGuard`、`Queue`、`Appender`（`append` / `reserve` / `WriteReservation` / `append_batch`）、`Tailer`（`poll` / `poll_copy` / `poll_wait` / `ReadView`）、`WaitStrategy` 与编译期可零开销关闭的 `FaultPoint` 暂停点。
+  - 实现唯一 `release/acquire` 提交点与防幽灵记录协议（提交前原子清空下一对齐槽位）。
+- **验证证据**：
+  - `F02_RecordBoundariesEmptyZeroBytesCrossPageAndMaxLength`：覆盖 0B、1B、7/8/9/15/16/31/32/63/64B、4095/4096/4097/8192B、含零字节、`max_message_size`、`max_message_size + 1`、`SIZE_MAX` 溢出、空队列 `NoData` 与 0B 记录区分、未推进 `ReadView` 重读与 `ActiveView` 冲突检查。
+  - `M2_ReadViewLifetimeSurvivesQueueAndTailerClose`：验证关闭 `Queue` 与销毁 `Tailer` 后已借用 `ReadView` 在 ASan 下保持稳定有效。
+  - `M2_WriteReservationAbortAndAntiGhostX01b`：在撤销的 256B 预留载荷中植入合法伪造记录头，再用 8B 短记录复用尾槽，验证实时读与冷启动重开均无幽灵记录。
+  - `M2_X01_PublishWindowVisibilityBeforeAndAfterCommit`：在 `WriteStart` / `WriteHalfPayload` / `WriteBeforeCommit`（不可见）及 `WriteAfterCommitBeforeHint` / `WriteAfterHintBeforeReturn`（立即可见）5 个暂停点全部验证通过。
+  - C++20 Debug ASan+UBSan、C++23 Release、C++20 TSan 与 Core-only 4 套矩阵全部零警告通过。
+- **阻塞项**：无。
+- **下一步**：进入 M3，实现自动切段、封段链接、可重建稀疏索引（`SparseIndex`）、高效 `seek()` 定位、离线重开尾部恢复及 F03 / X03 存储与损坏故障验收。

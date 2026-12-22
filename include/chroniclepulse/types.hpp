@@ -94,6 +94,8 @@ struct Status {
 
     [[nodiscard]] bool ok() const noexcept { return code == ErrorCode::Ok; }
     [[nodiscard]] bool is_no_data() const noexcept { return code == ErrorCode::NoData; }
+    [[nodiscard]] ErrorCode error_code() const noexcept { return code; }
+    [[nodiscard]] const Status& status() const noexcept { return *this; }
     [[nodiscard]] explicit operator bool() const noexcept { return ok(); }
     [[nodiscard]] std::string to_string() const;
 };

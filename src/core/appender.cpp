@@ -1,0 +1,503 @@
+#include "chroniclepulse/appender.hpp"
+#include "core/queue_impl.hpp"
+#include "recovery/fault_injection.hpp"
+#include "storage/crc32c.hpp"
+
+namespace chroniclepulse {
+
+struct WriteReservation::LockGuard {
+    std::shared_ptr<detail::QueueImpl> queue;
+    bool locked = false;
+
+    LockGuard(std::shared_ptr<detail::QueueImpl> q, bool l)
+        : queue(std::move(q)), locked(l) {}
+    ~LockGuard() { unlock(); }
+
+    void unlock() noexcept {
+        if (locked && queue) {
+            queue->release_write_lock();
+            locked = false;
+        }
+    }
+};
+
+WriteReservation::WriteReservation(WriteReservation&& other) noexcept
+    : queue_(std::move(other.queue_)),
+      appender_state_(std::move(other.appender_state_)),
+      segment_(std::move(other.segment_)),
+      lock_guard_(std::move(other.lock_guard_)),
+      record_offset_(other.record_offset_),
+      sequence_(other.sequence_),
+      buffer_(other.buffer_),
+      active_(other.active_) {
+    other.active_ = false;
+    other.sequence_ = kInvalidSequence;
+    other.buffer_ = {};
+}
+
+WriteReservation& WriteReservation::operator=(WriteReservation&& other) noexcept {
+    if (this != &other) {
+        abort();
+        queue_ = std::move(other.queue_);
+        appender_state_ = std::move(other.appender_state_);
+        segment_ = std::move(other.segment_);
+        lock_guard_ = std::move(other.lock_guard_);
+        record_offset_ = other.record_offset_;
+        sequence_ = other.sequence_;
+        buffer_ = other.buffer_;
+        active_ = other.active_;
+        other.active_ = false;
+        other.sequence_ = kInvalidSequence;
+        other.buffer_ = {};
+    }
+    return *this;
+}
+
+WriteReservation::~WriteReservation() {
+    abort();
+}
+
+bool WriteReservation::valid() const noexcept {
+    return active_ && segment_ != nullptr;
+}
+
+void WriteReservation::abort() noexcept {
+    if (!active_) {
+        return;
+    }
+    if (segment_) {
+        segment_->abort_write(record_offset_);
+    }
+    if (queue_) {
+        queue_->metrics().inc_reserve_aborts();
+    }
+    if (lock_guard_) {
+        lock_guard_->unlock();
+        lock_guard_.reset();
+    }
+    if (appender_state_) {
+        appender_state_->has_active_reservation = false;
+    }
+    segment_.reset();
+    buffer_ = {};
+    sequence_ = kInvalidSequence;
+    active_ = false;
+}
+
+Result<Sequence> WriteReservation::commit() {
+    return commit(buffer_.size());
+}
+
+Result<Sequence> WriteReservation::commit(size_t actual_size) {
+    if (!active_ || !segment_ || !queue_) {
+        return Status::Error(ErrorCode::InvalidArgument, "WriteReservation is no longer active");
+    }
+    if (actual_size != buffer_.size()) {
+        abort();
+        return Status::Error(ErrorCode::InvalidLength,
+                             "commit length does not match reserved payload size");
+    }
+
+    auto commit_res = segment_->finish_in_place_commit(
+        record_offset_, sequence_, actual_size, queue_->config().checksum_mode);
+    if (!commit_res) {
+        abort();
+        return commit_res.status();
+    }
+    const uint64_t next_offset = commit_res.value();
+    const Sequence committed_seq = sequence_;
+
+    // After atomic commit point: slot is published! Clear active state cleanly even if fault fires.
+    auto cleanup_after_commit = [&]() noexcept {
+        if (lock_guard_) {
+            lock_guard_->unlock();
+            lock_guard_.reset();
+        }
+        if (appender_state_) {
+            appender_state_->has_active_reservation = false;
+        }
+        segment_.reset();
+        buffer_ = {};
+        sequence_ = kInvalidSequence;
+        active_ = false;
+    };
+
+    {
+        auto fp = fault::trigger_fault_point(fault::FaultPoint::WriteAfterCommitBeforeHint);
+        if (!fp.ok()) {
+            cleanup_after_commit();
+            return fp;
+        }
+    }
+
+    queue_->control().store_tail_hints(segment_->segment_id(), next_offset,
+                                       committed_seq + 1, record_offset_);
+
+    if (queue_->config().sync_mode == SyncMode::FsyncEveryRecord) {
+        auto s = segment_->sync_data();
+        if (!s.ok()) {
+            cleanup_after_commit();
+            return Status::Error(ErrorCode::OutcomeUnknown,
+                                 "record committed to page cache but fdatasync failed: " +
+                                     s.to_string(),
+                                 s.sys_errno, OutcomeCertainty::Unknown);
+        }
+    }
+
+    {
+        auto fp = fault::trigger_fault_point(fault::FaultPoint::WriteAfterHintBeforeReturn);
+        if (!fp.ok()) {
+            cleanup_after_commit();
+            return fp;
+        }
+    }
+
+    if (appender_state_) {
+        appender_state_->last_appended = committed_seq;
+        appender_state_->cached_segment = segment_;
+    }
+    queue_->metrics().inc_append_success(actual_size);
+    cleanup_after_commit();
+    queue_->control().notify_waiters_if_needed();
+    return committed_seq;
+}
+
+Appender::Appender(std::shared_ptr<detail::QueueImpl> queue)
+    : queue_(std::move(queue)), state_(std::make_shared<detail::AppenderState>()) {}
+
+Appender::Appender(Appender&& other) noexcept = default;
+Appender& Appender::operator=(Appender&& other) noexcept = default;
+Appender::~Appender() = default;
+
+bool Appender::valid() const noexcept {
+    return queue_ != nullptr && state_ != nullptr;
+}
+
+Result<Sequence> Appender::append(std::string_view payload) {
+    return append(ByteSpan(reinterpret_cast<const std::byte*>(payload.data()), payload.size()));
+}
+
+Result<Sequence> Appender::append(ByteSpan payload) {
+    if (!valid()) {
+        return Status::Error(ErrorCode::InvalidArgument, "appender is not valid");
+    }
+    queue_->metrics().inc_append_calls();
+
+    if (state_->has_active_reservation) {
+        queue_->metrics().inc_append_errors();
+        return Status::Error(ErrorCode::ActiveReservation,
+                             "cannot append while a WriteReservation is active on this Appender");
+    }
+
+    const uint64_t max_len = queue_->config().max_message_size;
+    uint64_t padded = 0;
+    uint64_t total = 0;
+    if (payload.size() > max_len ||
+        !detail::record_total_size_checked(payload.size(), padded, total)) {
+        queue_->metrics().inc_append_errors();
+        return Status::Error(ErrorCode::MessageTooLarge,
+                             "payload length " + std::to_string(payload.size()) +
+                                 " exceeds max_message_size " + std::to_string(max_len));
+    }
+
+    // Compute payload CRC32C OUTSIDE the write lock to minimize critical section time!
+    const bool use_crc = (queue_->config().checksum_mode == ChecksumMode::Crc32c);
+    const uint32_t precomputed_crc =
+        use_crc ? detail::crc32c(payload.data(), payload.size()) : 0U;
+
+    auto lock_st = queue_->acquire_write_lock_and_recover();
+    if (!lock_st.ok()) {
+        queue_->metrics().inc_append_errors();
+        return lock_st;
+    }
+
+    bool lock_held = true;
+    auto unlock_if_held = [&]() noexcept {
+        if (lock_held) {
+            queue_->release_write_lock();
+            lock_held = false;
+        }
+    };
+
+    auto tail_res = queue_->current_tail_locked();
+    if (!tail_res) {
+        unlock_if_held();
+        queue_->metrics().inc_append_errors();
+        return tail_res.status();
+    }
+    detail::TailLocation tail = std::move(tail_res.value());
+
+    if (tail.next_sequence == kInvalidSequence) {
+        unlock_if_held();
+        queue_->metrics().inc_append_errors();
+        return Status::Error(ErrorCode::SequenceExhausted, "64-bit sequence space exhausted");
+    }
+
+    auto ready_res = queue_->ensure_space_for_record_locked(tail, payload.size());
+    if (!ready_res) {
+        unlock_if_held();
+        queue_->metrics().inc_append_errors();
+        return ready_res.status();
+    }
+    tail = std::move(ready_res.value());
+
+    auto next_off_res = tail.segment->write_and_commit(
+        tail.offset, tail.next_sequence, payload, queue_->config().checksum_mode,
+        precomputed_crc, use_crc);
+    if (!next_off_res) {
+        // Fault before commit -> reset slot to Empty before unlocking.
+        tail.segment->abort_write(tail.offset);
+        unlock_if_held();
+        queue_->metrics().inc_append_errors();
+        return next_off_res.status();
+    }
+
+    const Sequence committed_seq = tail.next_sequence;
+    const uint64_t next_offset = next_off_res.value();
+
+    // Post-commit pause point (record is ALREADY visible to readers!)
+    {
+        auto fp = fault::trigger_fault_point(fault::FaultPoint::WriteAfterCommitBeforeHint);
+        if (!fp.ok()) {
+            unlock_if_held();
+            return fp;
+        }
+    }
+
+    queue_->control().store_tail_hints(tail.segment_id, next_offset,
+                                       committed_seq + 1, tail.offset);
+
+    if (queue_->config().sync_mode == SyncMode::FsyncEveryRecord) {
+        auto s = tail.segment->sync_data();
+        if (!s.ok()) {
+            unlock_if_held();
+            queue_->metrics().inc_append_errors();
+            return Status::Error(ErrorCode::OutcomeUnknown,
+                                 "record committed to page cache but fdatasync failed: " +
+                                     s.to_string(),
+                                 s.sys_errno, OutcomeCertainty::Unknown);
+        }
+    }
+
+    {
+        auto fp = fault::trigger_fault_point(fault::FaultPoint::WriteAfterHintBeforeReturn);
+        if (!fp.ok()) {
+            unlock_if_held();
+            return fp;
+        }
+    }
+
+    unlock_if_held();
+    queue_->control().notify_waiters_if_needed();
+
+    state_->last_appended = committed_seq;
+    state_->cached_segment = tail.segment;
+    queue_->metrics().inc_append_success(payload.size());
+    return committed_seq;
+}
+
+Result<WriteReservation> Appender::reserve(size_t payload_size) {
+    if (!valid()) {
+        return Status::Error(ErrorCode::InvalidArgument, "appender is not valid");
+    }
+    queue_->metrics().inc_append_calls();
+
+    if (state_->has_active_reservation) {
+        queue_->metrics().inc_append_errors();
+        return Status::Error(ErrorCode::ActiveReservation,
+                             "cannot nest reserve() on the same Appender");
+    }
+
+    const uint64_t max_len = queue_->config().max_message_size;
+    uint64_t padded = 0;
+    uint64_t total = 0;
+    if (payload_size > max_len ||
+        !detail::record_total_size_checked(payload_size, padded, total)) {
+        queue_->metrics().inc_append_errors();
+        return Status::Error(ErrorCode::MessageTooLarge,
+                             "reserved size exceeds max_message_size");
+    }
+
+    auto lock_st = queue_->acquire_write_lock_and_recover();
+    if (!lock_st.ok()) {
+        queue_->metrics().inc_append_errors();
+        return lock_st;
+    }
+
+    auto guard = std::make_unique<WriteReservation::LockGuard>(queue_, true);
+
+    auto tail_res = queue_->current_tail_locked();
+    if (!tail_res) {
+        queue_->metrics().inc_append_errors();
+        return tail_res.status();
+    }
+    detail::TailLocation tail = std::move(tail_res.value());
+    if (tail.next_sequence == kInvalidSequence) {
+        queue_->metrics().inc_append_errors();
+        return Status::Error(ErrorCode::SequenceExhausted, "sequence space exhausted");
+    }
+
+    auto ready_res = queue_->ensure_space_for_record_locked(tail, payload_size);
+    if (!ready_res) {
+        queue_->metrics().inc_append_errors();
+        return ready_res.status();
+    }
+    tail = std::move(ready_res.value());
+
+    MutableByteSpan buf = tail.segment->begin_in_place_write(tail.offset, payload_size);
+
+    WriteReservation res;
+    res.queue_ = queue_;
+    res.appender_state_ = state_;
+    res.segment_ = tail.segment;
+    res.lock_guard_ = std::move(guard);
+    res.record_offset_ = tail.offset;
+    res.sequence_ = tail.next_sequence;
+    res.buffer_ = buf;
+    res.active_ = true;
+    state_->has_active_reservation = true;
+    return res;
+}
+
+#if CHRONICLEPULSE_ENABLE_BATCH
+BatchResult Appender::append_batch(std::span<const ByteSpan> payloads,
+                                   const BatchOptions& options) {
+    BatchResult out;
+    if (!valid()) {
+        out.status = Status::Error(ErrorCode::InvalidArgument, "appender is not valid");
+        return out;
+    }
+    if (state_->has_active_reservation) {
+        out.status = Status::Error(ErrorCode::ActiveReservation,
+                                   "cannot append_batch while WriteReservation is active");
+        return out;
+    }
+    if (options.max_messages == 0) {
+        out.status = Status::Error(ErrorCode::InvalidArgument, "max_messages must be >= 1");
+        return out;
+    }
+    if (payloads.empty()) {
+        out.status = Status::Ok();
+        return out;
+    }
+
+    // Validate batch bounds & precompute CRCs OUTSIDE the write lock.
+    const size_t limit = std::min(payloads.size(), options.max_messages);
+    const bool use_crc = (queue_->config().checksum_mode == ChecksumMode::Crc32c);
+    std::vector<uint32_t> crcs;
+    if (use_crc) {
+        crcs.resize(limit);
+        size_t total_bytes = 0;
+        for (size_t i = 0; i < limit; ++i) {
+            if (payloads[i].size() > queue_->config().max_message_size) {
+                break;
+            }
+            if (i > 0 && total_bytes + payloads[i].size() > options.max_bytes) {
+                break;
+            }
+            total_bytes += payloads[i].size();
+            crcs[i] = detail::crc32c(payloads[i].data(), payloads[i].size());
+        }
+    }
+
+    auto lock_st = queue_->acquire_write_lock_and_recover();
+    if (!lock_st.ok()) {
+        out.status = lock_st;
+        return out;
+    }
+
+    auto tail_res = queue_->current_tail_locked();
+    if (!tail_res) {
+        queue_->release_write_lock();
+        out.status = tail_res.status();
+        return out;
+    }
+    detail::TailLocation tail = std::move(tail_res.value());
+
+    size_t batch_bytes = 0;
+    for (size_t i = 0; i < limit; ++i) {
+        const ByteSpan payload = payloads[i];
+        if (i > 0 && batch_bytes + payload.size() > options.max_bytes) {
+            break;
+        }
+        queue_->metrics().inc_append_calls();
+
+        uint64_t padded = 0;
+        uint64_t total = 0;
+        if (payload.size() > queue_->config().max_message_size ||
+            !detail::record_total_size_checked(payload.size(), padded, total)) {
+            out.failed_index = i;
+            out.status = Status::Error(ErrorCode::MessageTooLarge,
+                                       "batch item exceeds max_message_size");
+            queue_->metrics().inc_append_errors();
+            break;
+        }
+        if (tail.next_sequence == kInvalidSequence) {
+            out.failed_index = i;
+            out.status = Status::Error(ErrorCode::SequenceExhausted, "sequence space exhausted");
+            queue_->metrics().inc_append_errors();
+            break;
+        }
+
+        auto ready_res = queue_->ensure_space_for_record_locked(tail, payload.size());
+        if (!ready_res) {
+            out.failed_index = i;
+            out.status = ready_res.status();
+            queue_->metrics().inc_append_errors();
+            break;
+        }
+        tail = std::move(ready_res.value());
+
+        uint32_t pre_crc = use_crc ? crcs[i] : 0U;
+        auto next_off_res = tail.segment->write_and_commit(
+            tail.offset, tail.next_sequence, payload, queue_->config().checksum_mode,
+            pre_crc, use_crc);
+        if (!next_off_res) {
+            tail.segment->abort_write(tail.offset);
+            out.failed_index = i;
+            out.status = next_off_res.status();
+            queue_->metrics().inc_append_errors();
+            break;
+        }
+
+        if (out.committed_count == 0) {
+            out.first_sequence = tail.next_sequence;
+        }
+        ++out.committed_count;
+        batch_bytes += payload.size();
+
+        tail.prev_record_offset = tail.offset;
+        tail.offset = next_off_res.value();
+        tail.next_sequence += 1;
+
+        state_->last_appended = tail.next_sequence - 1;
+        state_->cached_segment = tail.segment;
+        queue_->metrics().inc_append_success(payload.size());
+    }
+
+    if (out.committed_count > 0) {
+        queue_->control().store_tail_hints(tail.segment_id, tail.offset,
+                                           tail.next_sequence, tail.prev_record_offset);
+        if (queue_->config().sync_mode == SyncMode::FsyncEveryRecord) {
+            auto s = tail.segment->sync_data();
+            if (!s.ok()) {
+                out.status = Status::Error(ErrorCode::OutcomeUnknown,
+                                           "batch committed to page cache but fdatasync failed",
+                                           s.sys_errno, OutcomeCertainty::Unknown);
+            }
+        }
+    }
+
+    queue_->release_write_lock();
+    if (out.committed_count > 0) {
+        queue_->control().notify_waiters_if_needed();
+    }
+    return out;
+}
+#endif
+
+std::optional<Sequence> Appender::last_appended_sequence() const noexcept {
+    return state_ ? state_->last_appended : std::nullopt;
+}
+
+}  // namespace chroniclepulse

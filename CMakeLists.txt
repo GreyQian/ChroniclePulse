@@ -76,7 +76,17 @@ endif()
 # Core library sources
 set(CHRONICLEPULSE_CORE_SOURCES
     src/core/types.cpp
+    src/core/segment.cpp
+    src/core/queue_impl.cpp
+    src/core/appender.cpp
+    src/core/tailer.cpp
     src/storage/crc32c.cpp
+    src/storage/filesystem.cpp
+    src/storage/file_mapping.cpp
+    src/storage/metadata.cpp
+    src/sync/ipc_lock.cpp
+    src/sync/wait_strategy.cpp
+    src/recovery/fault_injection.cpp
     src/platform/platform_probe.cpp
 )
 
@@ -139,5 +149,14 @@ if(CHRONICLEPULSE_BUILD_TESTS)
         add_test(NAME F01_PlatformAndIPC COMMAND setarch ${CMAKE_SYSTEM_PROCESSOR} -R $<TARGET_FILE:test_f01_platform>)
     else()
         add_test(NAME F01_PlatformAndIPC COMMAND $<TARGET_FILE:test_f01_platform>)
+    endif()
+
+    add_executable(test_m2_single_segment tests/unit/test_m2_single_segment.cpp)
+    target_link_libraries(test_m2_single_segment PRIVATE chroniclepulse_core chroniclepulse_build_options)
+    target_include_directories(test_m2_single_segment PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    if(CHRONICLEPULSE_SANITIZER STREQUAL "tsan")
+        add_test(NAME M2_F02_SingleSegmentAndPublishWindow COMMAND setarch ${CMAKE_SYSTEM_PROCESSOR} -R $<TARGET_FILE:test_m2_single_segment>)
+    else()
+        add_test(NAME M2_F02_SingleSegmentAndPublishWindow COMMAND $<TARGET_FILE:test_m2_single_segment>)
     endif()
 endif()
