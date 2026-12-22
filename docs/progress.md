@@ -6,7 +6,7 @@
 
 - **当前分支**：`feature/phase1-queue`
 - **基线提交**：`e491705`（`main`）
-- **当前里程碑**：M6 已完成（全部 F/C/X 回归、Valgrind 零泄漏与 P01 未优化性能基线完成），即将进入 **M7（低延迟优化与第一阶段最终验收）**
+- **当前里程碑**：**第一阶段（M0–M7）已全部开发、测试、优化并完成验收**（阶段一验收报告见 [phase1-report.md](phase1-report.md)）；第二阶段 **M8（行情负载与 Auto Signal 对照）** 留待后续任务。
 - **开发环境**：
   - OS：Ubuntu 22.04.5 LTS，Linux `6.8.0-90-generic` x86_64
   - CPU：12th Gen Intel Core i5-12600KF（6 P-core / 12T: CPU 0..11 @ 4.9 GHz；4 E-core / 4T: CPU 12..15 @ 3.6 GHz，NUMA 1 节点）
@@ -24,8 +24,9 @@
 | M3 · 切段、索引与历史回放 | 已完成 | F03、X03（通过） | `0344d56` | 自动切段、精确边界、可重建稀疏索引、坏索引自动回退、损坏检测、`ENOSPC`/`RLIMIT_FSIZE` 恢复全过 |
 | M4 · MPMC 广播与跨进程 IPC | 已完成 | C01–C03、X01-a/b/c/d（通过） | `469b481` | 线程 1×1~4×4（TSan 零竞争）、独立多进程 2×2/4×4/混合、慢读者隔离、真实 `SIGKILL` 活恢复与冷启动全过 |
 | M5 · 命名消费者与断点续读 | 已完成 | F04、X02（通过） | `9a52889` | 命名独占 `flock`、原子临时文件+`fsync`+`rename` 检查点、显式保存、损坏/错队列/越界检测及 6 个崩溃窗口全过 |
-| M6 · 正确性验证与性能基线 | 已完成 | F/C/X + P01（通过） | 待提交（本卡） | 9/9 CTest 分组全过、Valgrind 0 字节泄漏、完整 P01 基线写入 `docs/benchmark.md` 并定位 4 大瓶颈 |
-| M7 · 低延迟优化与最终验收 | 进行中 | P02 + F05 + 阶段一报告 | — | 下一步立即执行 |
+| M6 · 正确性验证与性能基线 | 已完成 | F/C/X + P01（通过） | `6d9ca3f` | 9/9 CTest 分组全过、Valgrind 0 字节泄漏、完整 P01 基线写入 `docs/benchmark.md` 并定位 4 大瓶颈 |
+| M7 · 低延迟优化与最终验收 | 已完成 | P02 + F05 + 阶段一报告（通过） | `8bcc3c4`..`c97a005` | 4 项单变量优化 + IPC 预热懒启动/亲和性修复、10/10 CTest（4 矩阵 40/40）、Valgrind 0 泄漏、6 示例 + `cp_inspect`、完整报告交付 |
+| M8 · 行情对照（第二阶段） | 未开始 | B01–B02（待验证） | — | 留待后续任务（待真实生产行情画像与 Auto Signal 环境） |
 
 ## 阶段交接记录
 
@@ -118,3 +119,18 @@
   - P01 基线关键指标（64 B，64 MiB 段，5×1M 样本中位数）：线程 1P1C **2.46M msg/s**、1P4C **1.45M pub / 5.78M deliv/s**、IPC 1P1C **3.35M msg/s**、IPC 1P4C **2.91M pub / 11.64M deliv/s**、4P4C IPC **1.63M pub / 6.53M deliv/s**；历史回放 **11.36M msg/s（2,774 MiB/s）**；定位出同步切段 1.6 ms 尖峰、进程内伪共享与 `shared_ptr` 争用、4P 锁竞争 466k 上下文切换 3 大根因瓶颈。
 - **阻塞项**：无。
 - **下一步**：进入 M7，按单变量逐项实施并评估：M7.1 后台段预热器与预触页、M7.2 Cache-Line 隔离/零拷贝借用读/原位写/热路径消除锁与原子乒乓、M7.3 批量提交与写锁短自旋、M7.4 等待策略对照与完整可裁剪性（F05）、示例与 CLI 工具及第一阶段验收报告。
+
+### M7 · 低延迟优化、可裁剪性与第一阶段最终验收
+- **任务与基线**：M7.1–M7.4，起始提交 `6d9ca3f`，代码交付提交 `c97a005`。
+- **行为变化**：
+  - **M7.1（`8bcc3c4`, `c97a005`）**：实现 `SegmentPreheater`（数据段 + 稀疏索引双预热与预触页、低唤醒 CV、去除冗余索引 `memset`、首次 `create_appender()` 懒启动、自动检测并解绑单核热线程亲和性）。
+  - **M7.2（`49492ed`）**：重构 `MetricsCounters` 为 64 B Cache-Line 分片（写者行/罕见行/16 路读者条带）；每 `Tailer` 增设私有 `SegmentPin` 消除跨核 `shared_ptr` 计数乒乓；`Appender` 缓存当前段跳过 `shared_mutex`；`poll_copy` 直读；防幽灵哨兵精简为 8 B 原子清零；移除 `WriteReservation` 堆分配。
+  - **M7.3（`c59ef17`）**：`ControlBlockHandle::lock_write()` 增加 64 轮 `_mm_pause() + trylock` 自适应短自旋（完整保留 `PTHREAD_MUTEX_ROBUST` 恢复语义）；完成 `append_batch` 反例与 `b=8 / b=32` 性能对照。
+  - **M7.4（`bec20c6`）**：新增 `test_m7_optimizations`（覆盖 M7.1–M7.4 全部反例）、6 个可运行示例（`examples/`）、只读检查与校验工具 `tools/cp_inspect.cpp`、`cp_bench --mode wait_burst` 等待策略长空闲突发对照，并补全 `docs/benchmark.md`、`docs/api.md`、`docs/decisions.md`（ADR-008..011）、`docs/phase1-report.md` 与 `README.md`。
+- **验证证据**：
+  - 4 套全量测试矩阵（`build-cpp20-asan`、`build-cpp23-rel`、`build-cpp20-tsan`、`build-trimmed-test` F05 裁剪构建）**10/10（40/40）全绿**，零编译警告；`build-core-only` 零外部依赖独立构建通过。
+  - Valgrind Memcheck 验证 `test_m7_optimizations`（开启预热器）**0 字节堆泄漏（4,022 allocs == 4,022 frees，0 errors）**。
+  - 全部 6 个示例、`cp_probe` 与 `cp_inspect --verify-all` 实跑返回 0。
+  - P02 推荐组合相对 P01：1P4C 线程广播 `+118%`（`12.62M deliv/s`，`b=8` 达 `43.64M deliv/s`）；64 MiB 切段尖峰 `-97%`（`1,748 → 52 µs`）；1P4C/4P4C 开环 500k/s 全读者到齐 `p99.9` 分别降至 `2.12 µs` / `2.58 µs`（**-99.5% / -99.8%**）；4P 线程/IPC 上下文切换下降 `99%`；历史回放达 `4.39 GiB/s`；长空闲下 `Hybrid` 比 `BusySpin` 省 **~98% CPU**。
+- **阻塞项**：无（第一阶段全部可执行工作已完成）。
+- **下一步**：保留分支 `feature/phase1-queue` 待评审；第二阶段 M8 需引入获准的生产行情画像、Auto Signal 环境与业务 SLA 预算后启动。

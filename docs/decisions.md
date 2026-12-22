@@ -82,3 +82,45 @@
 - **背景**：当前环境未预装系统级 `libgtest-dev`，且需要保证离线、干净 Linux 环境可直接构建并通过 F01。
 - **选择**：在 `tests/framework/` 内编写极简、零外部依赖的测试框架（支持用例注册、断言宏、随机种子注入、隔离临时目录、独立子进程 `fork`/`exec` 启动与 `SIGKILL` 故障注入），并通过 CTest 统一调度。
 - **理由**：消除网络 FetchContent 依赖，加快编译速度，同时对多进程 IPC（C02）和进程级 `SIGKILL` 故障注入（X01–X03）具备原生精准控制能力。
+
+---
+
+## ADR-008：后台预热器采用双预热（数据段 + 索引）、写端懒启动与自动解绑热核（M7.1）
+
+- **背景**：P01 基线显示 `64 MiB` 前台同步切段尖峰高达 `1.6–1.9 ms`，将 500k/s 开环 `all_rdr p99.9` 拉升至 `455.7 µs`。初版预热器在 `Queue::open()` 直接启动后台线程，导致两个实测缺陷：（1）纯消费者/只读进程也多分配 1 个候选段；（2）Linux `std::thread` 继承调用方单核绑核掩码，使后台 `fallocate + prefault` 抢占 pinned 热线程，导致 IPC 1P1C `e2e p99.9` 恶化至 `3.9 ms`。
+- **选择**：
+  1. 同时预分配并预触页数据段与稀疏索引候选文件（去除新建索引文件冗余 `memset`），使切段仅剩一次原子 `rename` 与封段写；
+  2. 仅在首次调用 `Queue::create_appender()` 时懒启动预热线程（`ReadOnly` 与纯消费进程零线程、零额外内存/磁盘）；
+  3. 后台线程启动时检测若继承了单 CPU 亲和性掩码（`CPU_COUNT == 1`），自动将其解绑至其余在线 CPU。
+- **实测依据**：64 MiB 切段尖峰从 `1,748 µs` 降至 `52–57 µs`（**-97%**）；1P4C 500k/s 开环 `all_rdr p99.9` 从 `455.7 µs` 降至 `2.12 µs`；修复懒启动与亲和性后 IPC 1P1C `e2e p99.9` 从 `3,924 µs` 骤降至 `1.87 µs`。
+- **代价**：活跃写者进程运行期额外占用 1 个段体积的 PSS 与磁盘空间（`close()` 自动清理零残留）；极高写入速率（> 2.5 GiB/s）下预热不及会自动无错回退至前台分配。
+
+---
+
+## ADR-009：进程内去伪共享与读写路径分级推荐（M7.2）
+
+- **背景**：P01 基线中 1P×4C 独立进程 IPC（`2.91M pub / 11.64M deliv/s`）竟比同进程多线程（`1.45M pub / 5.78M deliv/s`）快 2 倍。剖析定位到 `MetricsCounters` 原子计数器伪共享、每次 `poll()`/`append()` 拷贝 `std::shared_ptr<Segment>` 引发跨核原子引用计数乒乓、以及热路径频繁获取 `shared_mutex`。
+- **选择**：
+  1. 将 `MetricsCounters` 拆分为 64 B 对齐的写者行、罕见事件行与 16 路读者条带；
+  2. 每 `Tailer` 维护线程私有 `SegmentPin`（`ReadView` 仅递增 `SegmentPin` 的私有引用计数，不碰共享 `Segment` 控制块），`Appender` 缓存当前段绕过 `shared_mutex`；
+  3. `WriteReservation` 移除 `std::make_unique<LockGuard>` 堆分配，保留 `append()` 复制写与 `reserve()/commit()` 原位写两套接口。
+- **实测依据与选型**：去伪共享 + `SegmentPin` + 借用读使同进程 1P4C 从 `5.78M` 跃升至 `12.62M deliv/s`（**+118%**，CPU 降 55%）。实测表明 `reserve()/commit()` 在 64 B 短消息上因持锁期间算 CRC 反而低于 `append()`（`2.42M` vs `3.10M`），而在 4 KiB 大包上降低 `e2e p50` 15%–40% 并配合预热达 `2,617 MiB/s`；因此文档明确分级推荐：小包/多写争用优先 `append()`，>= 1 KiB 现场编码优先 `reserve()/commit()`。
+
+---
+
+## ADR-010：多写竞争采用有界自适应短自旋 + 可选非事务批量提交（M7.3）
+
+- **背景**：P01 基线中 4P×1C / 4P×4C 竞争导致 `466k–542k` 次内核上下文切换与 `1.1–1.2 s` sys CPU，因 glibc `PTHREAD_MUTEX_ROBUST` 竞争时立即陷入内核 `futex` 睡眠。
+- **选择**：
+  1. 在 `ControlBlockHandle::lock_write()` 中先执行最多 64 轮 `_mm_pause()` + `pthread_mutex_trylock()`，未获锁再回退至阻塞 `pthread_mutex_lock()`，完整保留 `EOWNERDEAD` 与 `ENOTRECOVERABLE` 恢复语义；
+  2. 提供可编译裁剪的 `Appender::append_batch()`，一次持锁顺序提交多条记录并保持逐条可见与非事务部分提交（遇错止损并报告 `failed_index`）。
+- **实测依据与取舍**：短自旋将 4P1C/4P4C 上下文切换削减 **99%（466k → 555 / 542k → 1,201）**、sys CPU 降 90%、4P4C 广播吞吐提升 **+76%**；`append_batch(b=8)` 将 1P4C 广播吞吐推升至 **43.6M deliv/s**，但开环定速下存在批形成等待（500k/s 时 `57.6 µs`），而 `b=32` 在 4P 争用下持锁过久导致尾延迟恶化至 `6.65 ms`——故推荐低延迟用 `b=1`，吞吐优先用 `b=4..8`，不建议在多写竞争下采用 `>= 32` 大批。
+
+---
+
+## ADR-011：等待策略默认采用 `Hybrid`，独占低延迟核选用 `BusySpin`（M7.4）
+
+- **背景**：纯 `BusySpin` 虽能达到亚微秒级唤醒，但在低流量/空闲时段持续占满 100% CPU；纯 `Futex` 在 500k/s 高频流下触发 > 200 万次睡眠唤醒（全读者 `p99.9 = 3.16 ms`）。
+- **选择**：以 `Hybrid`（200 次 spin → 50 次 yield → Dekker 屏障保护的跨进程 `FUTEX_WAIT`）作为默认策略，同时保留 `BusySpin`、`Yield` 与 `Futex` 供不同部署画像选择。
+- **实测依据**：`Hybrid` 在 500k/s 稳态下保持在自旋窗口内，全读者到齐 `p99.9 = 4.40 µs`（接近 `BusySpin` 的 `1.80 µs`）；而在 10 ms 长空闲突发场景下比 `BusySpin` 节省 **~98% CPU**（0.02s vs 1.01s），突发首条唤醒 `13.3 µs`，同组后续消息回落至 `2.8 µs`，且通过全部等待策略无丢失唤醒反例测试。
+
