@@ -193,9 +193,25 @@ void SegmentPreheater::unpin_from_single_hot_core() noexcept {
         CPU_COUNT(&cur) == 1) {
         long ncpus = ::sysconf(_SC_NPROCESSORS_ONLN);
         if (ncpus > 1) {
+            const long max_cpus = std::min<long>(ncpus, CPU_SETSIZE);
+            // Prefer upper-numbered CPUs first (avoids lower-numbered hot cores and their SMT
+            // siblings, and naturally lands on housekeeping/efficiency cores on hybrid CPUs).
+            if (max_cpus >= 8) {
+                cpu_set_t upper;
+                CPU_ZERO(&upper);
+                const long start_cpu = (max_cpus * 3) / 4;
+                for (long c = start_cpu; c < max_cpus; ++c) {
+                    if (!CPU_ISSET(static_cast<size_t>(c), &cur)) {
+                        CPU_SET(static_cast<size_t>(c), &upper);
+                    }
+                }
+                if (CPU_COUNT(&upper) > 0 &&
+                    ::pthread_setaffinity_np(::pthread_self(), sizeof(cpu_set_t), &upper) == 0) {
+                    return;
+                }
+            }
             cpu_set_t bg;
             CPU_ZERO(&bg);
-            const long max_cpus = std::min<long>(ncpus, CPU_SETSIZE);
             for (long c = 0; c < max_cpus; ++c) {
                 if (!CPU_ISSET(static_cast<size_t>(c), &cur)) {
                     CPU_SET(static_cast<size_t>(c), &bg);
@@ -234,9 +250,10 @@ void SegmentPreheater::worker_loop(size_t /*worker_id*/) {
         bool need_prepare = false;
         {
             std::unique_lock<std::mutex> lk(mu_);
-            const size_t cap = turbo_enabled_.load(std::memory_order_acquire) ? 2U : 1U;
+            const bool turbo = turbo_enabled_.load(std::memory_order_acquire);
+            const size_t cap = turbo ? 2U : 1U;
             if (ready_queue_.size() + in_flight_ < cap) {
-                if (active_seg >= 1 || tail_off >= trigger_offset ||
+                if (turbo || tail_off >= trigger_offset ||
                     trigger_offset <= kSegmentHeaderSize) {
                     need_prepare = true;
                     ++in_flight_;
