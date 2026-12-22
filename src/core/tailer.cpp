@@ -1,4 +1,5 @@
 #include "chroniclepulse/tailer.hpp"
+#include "checkpoint/checkpoint_store.hpp"
 #include "core/queue_impl.hpp"
 
 #include <chrono>
@@ -269,7 +270,22 @@ Status Tailer::checkpoint() {
         return Status::Error(ErrorCode::Unsupported,
                              "checkpoint() is only supported for named subscriptions");
     }
-    return Status::Error(ErrorCode::Unsupported, "named checkpointing enabled in M5");
+    if (state_->has_active_view) {
+        return Status::Error(ErrorCode::ActiveView,
+                             "cannot checkpoint while a ReadView is active; process and advance() first");
+    }
+
+    const uint64_t next_gen = state_->checkpoint_generation + 1;
+    const Sequence target_next = state_->next_sequence;
+    auto st = detail::CheckpointStore::save(
+        queue_->subscriptions_dir(), state_->name, queue_->queue_id(), target_next, next_gen);
+    if (!st.ok()) {
+        return st;
+    }
+    state_->checkpoint_generation = next_gen;
+    state_->last_checkpointed = target_next;
+    queue_->metrics().inc_checkpoint_saves();
+    return Status::Ok();
 }
 
 Sequence Tailer::next_sequence() const noexcept {

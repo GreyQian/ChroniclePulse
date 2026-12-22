@@ -1,4 +1,5 @@
 #include "core/queue_impl.hpp"
+#include "checkpoint/checkpoint_store.hpp"
 #include "chroniclepulse/platform.hpp"
 #include "recovery/fault_injection.hpp"
 #include "storage/filesystem.hpp"
@@ -910,19 +911,125 @@ Result<Tailer> Queue::subscribe(const SubscribeOptions& options) {
     if (!impl_) {
         return Status::Error(ErrorCode::InvalidArgument, "queue is closed");
     }
+
+    auto state = std::make_shared<detail::TailerState>();
+    state->wait_strategy = WaitStrategy(options.wait_strategy);
+
     if (options.name.has_value()) {
         if (impl_->is_read_only()) {
             return Status::Error(ErrorCode::PermissionDenied,
                                  "named subscription requires write permission (never downgraded to anonymous)");
         }
-        return Status::Error(ErrorCode::Unsupported,
-                             "named subscriptions enabled in M5");
+        const std::string& sub_name = *options.name;
+        if (!detail::validate_subscription_name(sub_name)) {
+            return Status::Error(ErrorCode::InvalidArgument,
+                                 "invalid subscription name: must be 1..64 chars of [A-Za-z0-9._-] and not '.' or '..'");
+        }
+
+        // Acquire exclusive non-blocking holder lock for this subscription name.
+        auto lock_path = impl_->subscriptions_dir() / detail::subscription_lock_filename(sub_name);
+        auto lock_res = detail::FlockGuard::lock_exclusive(lock_path, true);
+        if (!lock_res) {
+            return lock_res.status();
+        }
+        state->is_named = true;
+        state->name = sub_name;
+        state->named_lock = std::move(lock_res.value());
+
+        // Clean any leftover temp files from a previously crashed checkpoint save.
+        detail::CheckpointStore::cleanup_temp_files(impl_->subscriptions_dir(), sub_name);
+
+        auto ckpt_res = detail::CheckpointStore::load(
+            impl_->subscriptions_dir(), sub_name, impl_->queue_id());
+        if (ckpt_res.ok()) {
+            if (options.named_policy == NamedOpenPolicy::CreateNew) {
+                return Status::Error(ErrorCode::AlreadyExists,
+                                     "named subscription already exists: " + sub_name);
+            }
+            const Sequence saved_seq = ckpt_res.value().next_sequence;
+            auto loc = impl_->locate_sequence_lockfree(saved_seq);
+            if (!loc) {
+                return loc.status();
+            }
+
+            if (options.strict_start_match) {
+                Sequence requested_seq = 0;
+                if (options.start_position.kind == StartPositionKind::Earliest) {
+                    requested_seq = 0;
+                } else if (options.start_position.kind == StartPositionKind::AtSequence) {
+                    requested_seq = options.start_position.sequence;
+                } else {
+                    auto tail = impl_->scan_committed_tail_lockfree();
+                    if (!tail) {
+                        return tail.status();
+                    }
+                    requested_seq = tail.value().next_sequence;
+                }
+                if (requested_seq != saved_seq) {
+                    return Status::Error(ErrorCode::ConfigMismatch,
+                                         "named subscription '" + sub_name +
+                                             "' checkpoint (" + std::to_string(saved_seq) +
+                                             ") conflicts with explicit start position (" +
+                                             std::to_string(requested_seq) + ")");
+                }
+            }
+
+            state->current_segment_id = loc.value().segment_id;
+            state->current_offset = loc.value().offset;
+            state->next_sequence = saved_seq;
+            state->cached_segment = loc.value().segment;
+            state->checkpoint_generation = ckpt_res.value().generation;
+            state->last_checkpointed = saved_seq;
+            return Tailer(impl_, std::move(state));
+        }
+
+        if (ckpt_res.error_code() != ErrorCode::NotFound) {
+            // CorruptedCheckpoint, QueueIdMismatch, PermissionDenied, IoError -> NEVER reset to 0!
+            return ckpt_res.status();
+        }
+
+        // Checkpoint does not exist yet:
+        if (options.named_policy == NamedOpenPolicy::ResumeOnly) {
+            return Status::Error(ErrorCode::NotFound,
+                                 "named subscription not found (ResumeOnly): " + sub_name);
+        }
+
+        // Resolve initial start position and persist initial checkpoint BEFORE returning!
+        Result<detail::TailLocation> loc = Status::Error(ErrorCode::InvalidArgument);
+        if (options.start_position.kind == StartPositionKind::Earliest) {
+            auto seg0 = impl_->get_or_open_segment(0, false);
+            if (!seg0) {
+                return seg0.status();
+            }
+            loc = detail::TailLocation{0, kSegmentHeaderSize, 0, 0, seg0.value()};
+        } else if (options.start_position.kind == StartPositionKind::Latest) {
+            loc = impl_->scan_committed_tail_lockfree();
+        } else {
+            loc = impl_->locate_sequence_lockfree(options.start_position.sequence);
+        }
+        if (!loc) {
+            return loc.status();
+        }
+
+        const Sequence init_seq = loc.value().next_sequence;
+        auto save_st = detail::CheckpointStore::save(
+            impl_->subscriptions_dir(), sub_name, impl_->queue_id(), init_seq, 1);
+        if (!save_st.ok()) {
+            return save_st;
+        }
+        impl_->metrics().inc_checkpoint_saves();
+
+        state->current_segment_id = loc.value().segment_id;
+        state->current_offset = loc.value().offset;
+        state->next_sequence = init_seq;
+        state->cached_segment = loc.value().segment;
+        state->checkpoint_generation = 1;
+        state->last_checkpointed = init_seq;
+        return Tailer(impl_, std::move(state));
     }
 
-    auto state = std::make_shared<detail::TailerState>();
+    // Anonymous subscription
     state->is_named = false;
-    state->wait_strategy = WaitStrategy(options.wait_strategy);
-
     if (options.start_position.kind == StartPositionKind::Earliest) {
         auto seg0 = impl_->get_or_open_segment(0, false);
         if (!seg0) {

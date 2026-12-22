@@ -6,7 +6,7 @@
 
 - **当前分支**：`feature/phase1-queue`
 - **基线提交**：`e491705`（`main`）
-- **当前里程碑**：M4 已完成（C01–C03 与 X01-a/b/c/d 全量通过），即将进入 **M5（命名消费者与断点续读）**
+- **当前里程碑**：M5 已完成（F04 与 X02 全量通过），即将进入 **M6（正确性验证与性能基线 P01）**
 - **开发环境**：
   - OS：Ubuntu 22.04.5 LTS，Linux `6.8.0-90-generic` x86_64
   - CPU：12th Gen Intel Core i5-12600KF（6 P-core / 12T: CPU 0..11 @ 4.9 GHz；4 E-core / 4T: CPU 12..15 @ 3.6 GHz，NUMA 1 节点）
@@ -22,9 +22,9 @@
 | M1 · 工程基础与 Linux 平台验证 | 已完成 | F01（通过） | `1ea94f9` | C++20/23、Core-only、ASan/UBSan、TSan 全过；跨进程异地址原子通信 50k 轮与 `EOWNERDEAD` 实测通过 |
 | M2 · 最小单段日志 | 已完成 | F02、X01 发布窗口（通过） | `e379c35` | 单段原子提交、全边界长度、防幽灵记录 X01-b、5 个发布暂停窗口、ASan/UBSan/TSan 全过 |
 | M3 · 切段、索引与历史回放 | 已完成 | F03、X03（通过） | `0344d56` | 自动切段、精确边界、可重建稀疏索引、坏索引自动回退、损坏检测、`ENOSPC`/`RLIMIT_FSIZE` 恢复全过 |
-| M4 · MPMC 广播与跨进程 IPC | 已完成 | C01–C03、X01-a/b/c/d（通过） | 待提交（本卡） | 线程 1×1~4×4（TSan 零竞争）、独立多进程 2×2/4×4/混合、慢读者隔离、真实 `SIGKILL` 活恢复与冷启动全过 |
-| M5 · 命名消费者与断点续读 | 进行中 | F04、X02 | — | 下一步立即执行 |
-| M6 · 正确性验证与性能基线 | 待开始 | F/C/X + P01 | — | — |
+| M4 · MPMC 广播与跨进程 IPC | 已完成 | C01–C03、X01-a/b/c/d（通过） | `469b481` | 线程 1×1~4×4（TSan 零竞争）、独立多进程 2×2/4×4/混合、慢读者隔离、真实 `SIGKILL` 活恢复与冷启动全过 |
+| M5 · 命名消费者与断点续读 | 已完成 | F04、X02（通过） | 待提交（本卡） | 命名独占 `flock`、原子临时文件+`fsync`+`rename` 检查点、显式保存、损坏/错队列/越界检测及 6 个崩溃窗口全过 |
+| M6 · 正确性验证与性能基线 | 进行中 | F/C/X + P01 | — | 下一步立即执行 |
 | M7 · 低延迟优化与最终验收 | 待开始 | P02 + F05 + 全量回归 | — | — |
 
 ## 阶段交接记录
@@ -93,3 +93,15 @@
   - X01-c 双重恢复崩溃（修复者在 `RecoveryMidRepair` 再次被 `SIGKILL` 后由第三写者完成接管）及已提交记录损坏触发停写（`CorruptedData`/`LockUnrecoverable`）全部验证通过。
 - **阻塞项**：无。
 - **下一步**：进入 M5，实现命名订阅独占锁、原子检查点存储、显式 `checkpoint()`、检查点损坏/错队列 ID/越界检测及 F04 / X02 验收。
+
+### M5 · 命名消费者与断点续读
+- **任务与基线**：M5.1–M5.3，起始提交 `469b481`。
+- **行为变化**：
+  - 实现 `CheckpointStore`（`src/checkpoint/checkpoint_store.hpp/.cpp`）：128 字节带 CRC32C 与 `queue_id` 校验的检查点文件，临时文件写入 + `fsync` + `rename` + 目录 `fsync` 原子替换；打开时在独占锁保护下清理残留 `.ckpt.tmp.*`。
+  - 实现命名订阅独占持有（`subscriptions/<name>.lock` 非阻塞排他 `flock`）、首次创建立即持久化起点（含 `Latest` 后直接退出重启可恢复）、显式 `Tailer::checkpoint()`（`~Tailer()` 不隐式保存；活跃 `ReadView` 拒绝保存）、`ResumeOnly`/`CreateNew`/`strict_start_match` 策略与只读/无权限拒绝。
+- **验证证据**：
+  - `M5_F04_NamedSubscriptions`：命名 A(保存 2)、命名 B(保存 1)、匿名(0 起回放)跨多段独立消费与重启续读；`Latest` 首次订阅立即退出后从切点续读；同名竞争报 `SubscriptionBusy`；权限不足与只读模式报 `PermissionDenied`（绝不降级匿名）；非法名称校验全部通过。
+  - `M5_X02_CheckpointCrashRecovery`：跨进程同名互斥与持有者 `SIGKILL` 接管；推进前、推进后未保存（验证 at-least-once 重放）、临时文件半写、`rename` 前、`rename` 后目录同步前、`checkpoint()` 成功后 6 个真实 `SIGKILL` 窗口全部通过；损坏/截断检查点报 `CorruptedCheckpoint`，错 `queue_id` 报 `QueueIdMismatch`，越过队尾报 `OutOfRange`。
+  - 全 4 套构建矩阵（Core-only、C++20 ASan+UBSan、C++23 Release、C++20 TSan）8/8 套件零警告全绿。
+- **阻塞项**：无。
+- **下一步**：进入 M6，补充随机压力/稳定性测试、资源泄漏检查（fd/mmap/Valgrind），构建开环低开销压测与资源采样框架，并在未启用优化基线配置下执行 P01 完整性能基线测试。

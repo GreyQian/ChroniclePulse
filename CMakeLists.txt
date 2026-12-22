@@ -81,6 +81,7 @@ set(CHRONICLEPULSE_CORE_SOURCES
     src/core/appender.cpp
     src/core/tailer.cpp
     src/index/sparse_index.cpp
+    src/checkpoint/checkpoint_store.cpp
     src/storage/crc32c.cpp
     src/storage/filesystem.cpp
     src/storage/file_mapping.cpp
@@ -214,5 +215,32 @@ if(CHRONICLEPULSE_BUILD_TESTS)
         add_test(NAME M4_X01_RealProcessCrashRecovery COMMAND setarch ${CMAKE_SYSTEM_PROCESSOR} -R $<TARGET_FILE:test_m4_x01_crash>)
     else()
         add_test(NAME M4_X01_RealProcessCrashRecovery COMMAND $<TARGET_FILE:test_m4_x01_crash>)
+    endif()
+
+    # M5: Named subscriptions & durable checkpoints (F04, X02)
+    add_executable(test_m5_named_f04 tests/integration/test_m5_named_f04.cpp)
+    target_link_libraries(test_m5_named_f04 PRIVATE chroniclepulse_core chroniclepulse_build_options)
+    target_include_directories(test_m5_named_f04 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    if(CHRONICLEPULSE_SANITIZER STREQUAL "tsan")
+        add_test(NAME M5_F04_NamedSubscriptions COMMAND setarch ${CMAKE_SYSTEM_PROCESSOR} -R $<TARGET_FILE:test_m5_named_f04>)
+    else()
+        add_test(NAME M5_F04_NamedSubscriptions COMMAND $<TARGET_FILE:test_m5_named_f04>)
+    endif()
+
+    add_executable(x02_ckpt_worker tests/fault/x02_ckpt_worker.cpp)
+    target_link_libraries(x02_ckpt_worker PRIVATE chroniclepulse_core chroniclepulse_build_options)
+    target_include_directories(x02_ckpt_worker PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/src)
+
+    add_executable(test_m5_x02_checkpoint_faults tests/fault/test_m5_x02_checkpoint_faults.cpp)
+    target_link_libraries(test_m5_x02_checkpoint_faults PRIVATE chroniclepulse_core chroniclepulse_build_options)
+    target_include_directories(test_m5_x02_checkpoint_faults PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_compile_definitions(test_m5_x02_checkpoint_faults PRIVATE
+        CP_X02_CKPT_WORKER_PATH="$<TARGET_FILE:x02_ckpt_worker>"
+    )
+    add_dependencies(test_m5_x02_checkpoint_faults x02_ckpt_worker)
+    if(CHRONICLEPULSE_SANITIZER STREQUAL "tsan")
+        add_test(NAME M5_X02_CheckpointCrashRecovery COMMAND setarch ${CMAKE_SYSTEM_PROCESSOR} -R $<TARGET_FILE:test_m5_x02_checkpoint_faults>)
+    else()
+        add_test(NAME M5_X02_CheckpointCrashRecovery COMMAND $<TARGET_FILE:test_m5_x02_checkpoint_faults>)
     endif()
 endif()
