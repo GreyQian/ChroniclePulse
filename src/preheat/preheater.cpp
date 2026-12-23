@@ -56,27 +56,39 @@ void SegmentPreheater::start() {
     if (!running_.compare_exchange_strong(expected, true, std::memory_order_acq_rel)) {
         return;
     }
-    worker0_ = std::thread(&SegmentPreheater::worker_loop, this, 0);
+    std::lock_guard<std::mutex> lk(mu_);
+    target_lanes_.store(1U, std::memory_order_release);
+    spawned_workers_ = 0;
+    try {
+        workers_[0] = std::thread(&SegmentPreheater::worker_loop, this, 0);
+        spawned_workers_ = 1;
+    } catch (...) {
+        running_.store(false, std::memory_order_release);
+    }
 }
 
 void SegmentPreheater::stop() noexcept {
     bool expected = true;
     if (running_.compare_exchange_strong(expected, false, std::memory_order_acq_rel)) {
-        cv_.notify_all();
-        if (worker0_.joinable()) {
-            worker0_.join();
-        }
-        std::thread w1;
+        std::array<std::thread, kMaxWorkers> to_join{};
         {
             std::lock_guard<std::mutex> lk(mu_);
-            w1 = std::move(worker1_);
+            for (size_t i = 0; i < kMaxWorkers; ++i) {
+                to_join[i] = std::move(workers_[i]);
+            }
+            spawned_workers_ = 0;
+            ++wake_epoch_;
         }
-        if (w1.joinable()) {
-            w1.join();
+        cv_.notify_all();
+        for (auto& th : to_join) {
+            if (th.joinable()) {
+                th.join();
+            }
         }
     }
     std::lock_guard<std::mutex> lk(mu_);
     in_flight_ = 0;
+    target_lanes_.store(1U, std::memory_order_relaxed);
     while (!ready_queue_.empty()) {
         destroy_candidate_files(ready_queue_.front());
         ready_queue_.pop_front();
@@ -84,6 +96,10 @@ void SegmentPreheater::stop() noexcept {
 }
 
 void SegmentPreheater::notify_hint() noexcept {
+    {
+        std::lock_guard<std::mutex> lk(mu_);
+        ++wake_epoch_;
+    }
     cv_.notify_all();
 }
 
@@ -94,21 +110,30 @@ std::optional<PreheatedCandidate> SegmentPreheater::try_claim(
         return std::nullopt;
     }
     if (ready_queue_.empty()) {
-        // High-bandwidth stream outpaced single preheater thread: elastically spawn a second
-        // background preheat lane (max 2 buffered candidates) if multiple cores are available!
-        if (expected_next_seg_id >= 1 &&
-            !turbo_enabled_.load(std::memory_order_relaxed) &&
-            running_.load(std::memory_order_acquire) &&
-            ::sysconf(_SC_NPROCESSORS_ONLN) >= 4) {
-            turbo_enabled_.store(true, std::memory_order_release);
-            if (!worker1_.joinable()) {
-                try {
-                    worker1_ = std::thread(&SegmentPreheater::worker_loop, this, 1);
-                } catch (...) {
-                    turbo_enabled_.store(false, std::memory_order_relaxed);
+        // High-bandwidth stream outpaced current preheater lanes: elastically scale
+        // target_lanes_ 1 -> 2 -> 4 on misses only (normal queues keep 1 worker & cap=1).
+        if (expected_next_seg_id >= 1 && running_.load(std::memory_order_acquire)) {
+            const long ncpus = ::sysconf(_SC_NPROCESSORS_ONLN);
+            const uint32_t max_lanes = (ncpus >= 8) ? 4U : ((ncpus >= 4) ? 2U : 1U);
+            const uint32_t cur_lanes = target_lanes_.load(std::memory_order_relaxed);
+            if (cur_lanes < max_lanes) {
+                const uint32_t next_lanes = std::min<uint32_t>(max_lanes, cur_lanes * 2U);
+                target_lanes_.store(next_lanes, std::memory_order_release);
+                while (spawned_workers_ < static_cast<size_t>(next_lanes) &&
+                       spawned_workers_ < kMaxWorkers) {
+                    const size_t wid = spawned_workers_;
+                    try {
+                        workers_[wid] = std::thread(&SegmentPreheater::worker_loop, this, wid);
+                        ++spawned_workers_;
+                    } catch (...) {
+                        target_lanes_.store(static_cast<uint32_t>(std::max<size_t>(1U, spawned_workers_)),
+                                            std::memory_order_release);
+                        break;
+                    }
                 }
             }
         }
+        ++wake_epoch_;
         lk.unlock();
         cv_.notify_all();
         return std::nullopt;
@@ -116,6 +141,7 @@ std::optional<PreheatedCandidate> SegmentPreheater::try_claim(
 
     PreheatedCandidate claimed = std::move(ready_queue_.front());
     ready_queue_.pop_front();
+    ++wake_epoch_;
     lk.unlock();
     cv_.notify_all();
     claimed.target_segment_id = expected_next_seg_id;
@@ -166,7 +192,10 @@ Result<PreheatedCandidate> SegmentPreheater::prepare_candidate(SegmentId target_
                 if (imap.ok()) {
                     idx_mapping = std::move(imap.value());
                     if (config_.prefault_pages) {
-                        idx_mapping.prefault_zero_pages(0);
+                        // Cap sparse index prefaulting to 64 KiB (16 pages) to avoid 100+ wasted
+                        // page faults per segment on medium/large payload streams.
+                        idx_mapping.prefault_zero_pages(
+                            0, std::min<uint64_t>(idx_size, 64ULL * 1024ULL));
                     }
                 } else {
                     ::unlink(idx_cand_path.c_str());
@@ -250,8 +279,9 @@ void SegmentPreheater::worker_loop(size_t /*worker_id*/) {
         bool need_prepare = false;
         {
             std::unique_lock<std::mutex> lk(mu_);
-            const bool turbo = turbo_enabled_.load(std::memory_order_acquire);
-            const size_t cap = turbo ? 2U : 1U;
+            const uint32_t lanes = target_lanes_.load(std::memory_order_acquire);
+            const bool turbo = (lanes > 1U);
+            const size_t cap = static_cast<size_t>(lanes);
             if (ready_queue_.size() + in_flight_ < cap) {
                 if (turbo || tail_off >= trigger_offset ||
                     trigger_offset <= kSegmentHeaderSize) {
@@ -260,8 +290,10 @@ void SegmentPreheater::worker_loop(size_t /*worker_id*/) {
                 }
             }
             if (!need_prepare) {
+                const uint64_t seen_epoch = wake_epoch_;
                 cv_.wait_for(lk, sleep_dur, [&]() {
-                    return !running_.load(std::memory_order_acquire);
+                    return !running_.load(std::memory_order_acquire) ||
+                           wake_epoch_ != seen_epoch;
                 });
                 continue;
             }
@@ -273,7 +305,7 @@ void SegmentPreheater::worker_loop(size_t /*worker_id*/) {
             if (in_flight_ > 0) {
                 --in_flight_;
             }
-            const size_t cap = turbo_enabled_.load(std::memory_order_acquire) ? 2U : 1U;
+            const size_t cap = static_cast<size_t>(target_lanes_.load(std::memory_order_acquire));
             if (ready_queue_.size() < cap && running_.load(std::memory_order_acquire)) {
                 ready_queue_.push_back(std::move(cand_res.value()));
             } else {

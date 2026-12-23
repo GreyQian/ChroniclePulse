@@ -35,8 +35,9 @@ public:
 
     [[nodiscard]] Status sync_all() const;
     [[nodiscard]] Status sync_data() const;
-    void prefault_zero_pages(uint64_t start_offset) noexcept;
+    void prefault_zero_pages(uint64_t start_offset, uint64_t max_bytes = 0) noexcept;
     void advise_sequential() noexcept;
+    void advise_willneed() const noexcept;
 
 private:
     UniqueFd fd_;

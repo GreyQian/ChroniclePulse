@@ -5,6 +5,7 @@
 #include "storage/file_mapping.hpp"
 #include "sync/ipc_lock.hpp"
 
+#include <array>
 #include <atomic>
 #include <condition_variable>
 #include <deque>
@@ -58,13 +59,16 @@ private:
     PreheaterConfig config_{};
     const ControlBlockHandle* control_ = nullptr;
 
+    static constexpr size_t kMaxWorkers = 4;
+
     std::atomic<bool> running_{false};
-    std::atomic<bool> turbo_enabled_{false};
-    std::thread worker0_;
-    std::thread worker1_;
+    std::atomic<uint32_t> target_lanes_{1U};
+    std::array<std::thread, kMaxWorkers> workers_{};
 
     std::mutex mu_;
     std::condition_variable cv_;
+    size_t spawned_workers_ = 0;
+    uint64_t wake_epoch_ = 0;
     size_t in_flight_ = 0;
     std::deque<PreheatedCandidate> ready_queue_;
 };
