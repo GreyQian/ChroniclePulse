@@ -13,9 +13,12 @@
 #include "preheat/preheater.hpp"
 #include "sync/ipc_lock.hpp"
 
+#include <array>
 #include <atomic>
 #include <filesystem>
+#include <limits>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <shared_mutex>
 #include <string>
@@ -29,6 +32,16 @@ struct TailLocation {
     Sequence next_sequence = 0;
     uint64_t prev_record_offset = 0;
     std::shared_ptr<Segment> segment;
+};
+
+// Zero-refcount raw hot cursor pinned by AppenderState::cached_segment.
+struct TailCursor {
+    SegmentId segment_id = 0;
+    uint64_t offset = kSegmentHeaderSize;
+    Sequence next_sequence = 0;
+    uint64_t prev_record_offset = 0;
+    Segment* segment = nullptr;
+    uint8_t* segment_base = nullptr;
 };
 
 [[nodiscard]] inline uint64_t current_thread_token() noexcept {
@@ -116,28 +129,40 @@ struct BiasedRefBase {
 struct SegmentPin : BiasedRefBase<SegmentPin> {
     std::shared_ptr<Segment> segment;
 
-    explicit SegmentPin(std::shared_ptr<Segment> seg, uint64_t owner_tok = current_thread_token()) noexcept
+    explicit SegmentPin(std::shared_ptr<Segment> seg,
+                        uint64_t owner_tok = current_thread_token()) noexcept
         : BiasedRefBase<SegmentPin>(owner_tok), segment(std::move(seg)) {}
 };
 
-// Per-Appender publication slot for linearizable in-process Flat Combining under multi-producer contention.
+// Per-Appender publication slot for linearizable in-process Flat Combining
+// (supports both single append(), append_batch(), and FsyncEveryRecord Group Commit).
 enum class FcSlotState : uint32_t {
     Idle = 0,
     Pending = 1,
     Claimed = 2,
     Done = 3,
     Fallback = 4,
+    PendingBatch = 5,
+    SyncError = 6,
 };
 
 struct alignas(kCacheLineSize) FcSlot {
+    // Line 0 (64 B): hot single-append & completion result
     std::atomic<bool> claimed{false};
     std::atomic<uint32_t> state{static_cast<uint32_t>(FcSlotState::Idle)};
     const std::byte* payload_data = nullptr;
     size_t payload_len = 0;
     uint32_t precomputed_crc = 0;
+    int32_t sync_errno = 0;
     Sequence result_seq = kInvalidSequence;
     SegmentId result_seg_id = 0;
     uint64_t result_offset = 0;
+    // Line 1 (64 B): batch combining descriptors (touched only on PendingBatch)
+    alignas(kCacheLineSize) const ByteSpan* batch_payloads = nullptr;
+    const uint32_t* batch_crcs = nullptr;
+    size_t batch_count = 0;
+    uint64_t batch_total_disk_bytes = 0;
+    size_t result_count = 0;
 };
 
 struct AppenderState {
@@ -147,33 +172,45 @@ struct AppenderState {
     size_t metrics_stripe = 0;
     size_t fc_slot = kNoFcSlot;
     bool has_active_reservation = false;
+    bool is_exclusive = false;
+    bool excl_tail_loaded = false;
     std::optional<Sequence> last_appended;
     std::shared_ptr<Segment> cached_segment;
     std::shared_ptr<SparseIndex> cached_index;
     SegmentId cached_index_seg_id = kInvalidSegmentId;
 
+    // Exclusive-writer local tail cursor (eliminates control.shm reload on steady-state appends)
+    SegmentId excl_segment_id = 0;
+    uint64_t excl_offset = kSegmentHeaderSize;
+    Sequence excl_next_sequence = 0;
+    uint64_t excl_prev_offset = 0;
+
     AppenderState() noexcept = default;
-    explicit AppenderState(QueueImpl* owner) noexcept;
+    explicit AppenderState(QueueImpl* owner, bool exclusive = false) noexcept;
     ~AppenderState();
 };
 
+// Cache-packed TailerState: all hot poll()/drain() fields sit on a single 64 B cache line,
+// while cold named-subscription / checkpoint metadata is relegated to the tail.
 struct TailerState : BiasedRefBase<TailerState> {
+    alignas(kCacheLineSize) SegmentId current_segment_id = 0;
+    uint64_t current_offset = kSegmentHeaderSize;
+    Sequence next_sequence = 0;
+    SegmentPin* cached_pin = nullptr;
+    size_t metrics_stripe = 0;
     QueueImpl* metrics_owner = nullptr;
+    std::atomic<bool> has_active_view{false};
     bool is_named = false;
+
+    // Warm fields (segment ownership & wait strategy)
+    std::shared_ptr<Segment> cached_segment;
+    WaitStrategy wait_strategy;
+
+    // Cold fields (named subscriptions & checkpoints only)
     std::string name;
     FlockGuard named_lock;
     uint64_t checkpoint_generation = 0;
     std::optional<Sequence> last_checkpointed;
-
-    SegmentId current_segment_id = 0;
-    uint64_t current_offset = kSegmentHeaderSize;
-    Sequence next_sequence = 0;
-    std::shared_ptr<Segment> cached_segment;
-    SegmentPin* cached_pin = nullptr;
-    size_t metrics_stripe = 0;
-
-    std::atomic<bool> has_active_view{false};
-    WaitStrategy wait_strategy;
 
     explicit TailerState(QueueImpl* owner) noexcept;
     ~TailerState();
@@ -210,6 +247,7 @@ public:
     [[nodiscard]] bool is_read_only() const noexcept {
         return config_.open_mode == OpenMode::ReadOnly;
     }
+    [[nodiscard]] uint64_t index_spacing_mask() const noexcept { return index_spacing_mask_; }
 
     // Segment cache access
     [[nodiscard]] Result<std::shared_ptr<Segment>> get_or_open_segment(SegmentId id, bool writable);
@@ -223,25 +261,67 @@ public:
                                           uint64_t record_offset,
                                           std::shared_ptr<SparseIndex>& cached_idx,
                                           SegmentId& cached_idx_seg_id) noexcept;
+    void record_index_anchor_slow(const Segment& seg,
+                                  Sequence seq,
+                                  uint64_t record_offset,
+                                  std::shared_ptr<SparseIndex>& cached_idx,
+                                  SegmentId& cached_idx_seg_id) noexcept;
+
+    // Zero-DIVQ inlined sparse index check: 1-cycle AND when index_spacing is a power of 2!
+    inline void maybe_record_index_anchor_fast(const Segment& seg,
+                                               Sequence seq,
+                                               uint64_t record_offset,
+                                               std::shared_ptr<SparseIndex>& cached_idx,
+                                               SegmentId& cached_idx_seg_id) noexcept {
+        if (!config_.enable_sparse_index) [[unlikely]] {
+            return;
+        }
+        const Sequence base = seg.base_sequence();
+        if (seq < base) [[unlikely]] {
+            return;
+        }
+        const uint64_t rel = seq - base;
+        const bool is_anchor = (index_spacing_mask_ != 0ULL)
+                                   ? ((rel & index_spacing_mask_) == 0ULL)
+                                   : ((rel % config_.index_spacing) == 0ULL);
+        if (!is_anchor) [[likely]] {
+            return;
+        }
+        record_index_anchor_slow(seg, seq, record_offset, cached_idx, cached_idx_seg_id);
+    }
 
     // Locate the exact (segment, offset) for target_sequence using segment chain + verified sparse index.
-    // Valid for 0 <= target_sequence <= committed_tail_sequence (target == tail positions at next empty slot).
     [[nodiscard]] Result<TailLocation> locate_sequence_lockfree(Sequence target_sequence);
 
-    // Control block & write locking
+    // Control block & metrics
     [[nodiscard]] ControlBlockHandle& control() noexcept { return control_; }
     [[nodiscard]] const ControlBlockHandle& control() const noexcept { return control_; }
     [[nodiscard]] MetricsCounters& metrics() noexcept { return metrics_; }
     [[nodiscard]] const MetricsCounters& metrics() const noexcept { return metrics_; }
+    [[nodiscard]] uint64_t segment_rolls() const noexcept {
+#if CHRONICLEPULSE_ENABLE_METRICS
+        return metrics_.segment_rolls.load(std::memory_order_relaxed);
+#else
+        return 0;
+#endif
+    }
+
+    // Writer registration (cross-process LOCK_SH vs LOCK_EX writer.lock + exclusive crash recovery)
+    [[nodiscard]] Status register_appender(bool exclusive);
+    void unregister_appender(bool exclusive) noexcept;
+
+    // Fast register-returned write lock acquisition (zero Status/std::string on uncontended/ok path).
+    [[nodiscard]] ErrorCode acquire_write_lock_fast(int& out_sys_errno) noexcept;
+    [[nodiscard]] ErrorCode try_acquire_write_lock_fast(bool& out_acquired,
+                                                        int& out_sys_errno) noexcept;
+    [[nodiscard]] Status status_from_lock_error(ErrorCode ec, int sys_errno) const;
 
     // Acquire write lock; if EOWNERDEAD, automatically runs tail recovery & marks consistent.
-    // On failure (e.g. CorruptedData), lock is unlocked (marked ENOTRECOVERABLE if recovery failed)
-    // and error status is returned.
     [[nodiscard]] Status acquire_write_lock_and_recover();
     [[nodiscard]] Status try_acquire_write_lock_and_recover(bool& out_acquired);
-    void release_write_lock() noexcept;
+    inline void release_write_lock() noexcept { control_.unlock_write(); }
 
-    // Flat Combining registration & slot accessors
+    // Level-1 In-Process Flat Combining registration & slot accessors
     static constexpr size_t kMaxFcSlots = 16;
     [[nodiscard]] size_t acquire_fc_slot() noexcept;
     void release_fc_slot(size_t slot_idx) noexcept;
@@ -253,7 +333,24 @@ public:
     }
     [[nodiscard]] FcSlot& fc_slot(size_t idx) noexcept { return fc_slots_[idx]; }
 
-    void maybe_wake_preheater_on_seg0(uint64_t next_offset) noexcept {
+    // Level-2 Cross-Process Shared-Memory Flat Combining (IPC-FC) slot accessors
+    [[nodiscard]] size_t ipc_fc_slot() const noexcept {
+        return ipc_fc_slot_.load(std::memory_order_acquire);
+    }
+    [[nodiscard]] bool ipc_fc_slot_activated() const noexcept {
+        return ipc_fc_slot_activated_.load(std::memory_order_acquire);
+    }
+    void activate_ipc_fc_slot_locked() noexcept;
+    [[nodiscard]] bool try_acquire_local_ipc_slot() noexcept {
+        bool expected = false;
+        return local_ipc_slot_busy_.compare_exchange_strong(
+            expected, true, std::memory_order_acquire, std::memory_order_relaxed);
+    }
+    void release_local_ipc_slot() noexcept {
+        local_ipc_slot_busy_.store(false, std::memory_order_release);
+    }
+
+    inline void maybe_wake_preheater_on_seg0(uint64_t next_offset) noexcept {
         if (preheater_ && !seg0_preheat_notified_.load(std::memory_order_relaxed) &&
             next_offset >= preheat_trigger_offset_) [[unlikely]] {
             seg0_preheat_notified_.store(true, std::memory_order_relaxed);
@@ -261,12 +358,35 @@ public:
         }
     }
 
-    // Must be called while holding write_mutex! Returns current verified tail location,
-    // using appender's thread-local cached_segment on hot path (zero shared_mutex lookup).
-    [[nodiscard]] Result<TailLocation> current_tail_locked(
+    // Zero-refcount fast tail load while holding write_mutex (returns true if cached_seg matched!).
+    [[nodiscard]] inline bool current_tail_fast_locked(
+        const std::shared_ptr<Segment>& appender_cached_seg,
+        TailCursor& out) noexcept {
+        const ControlBlock* cb = control_.block();
+        const SegmentId seg_id = cb->active_segment_id;
+        Segment* seg = appender_cached_seg.get();
+        if (seg != nullptr && seg->segment_id() == seg_id && seg->writable()) [[likely]] {
+            out.segment_id = seg_id;
+            out.offset = cb->tail_offset;
+            out.next_sequence = cb->published_seq_end;
+            out.prev_record_offset = cb->prev_record_offset;
+            out.segment = seg;
+            out.segment_base = seg->mutable_data();
+            return true;
+        }
+        return false;
+    }
+
+    // Slow-path segment switch / roll helpers (update appender_cached_seg in place, zero hot copies!)
+    [[nodiscard]] Result<TailCursor> resolve_tail_slow_locked(
+        std::shared_ptr<Segment>& appender_cached_seg);
+    [[nodiscard]] Result<TailCursor> roll_segment_locked(
+        const TailCursor& tail,
         std::shared_ptr<Segment>& appender_cached_seg);
 
-    // Ensure current segment fits payload_len; rolls to next segment when enabled (M3).
+    // Compatibility helpers (used by reserve() and fallback paths)
+    [[nodiscard]] Result<TailLocation> current_tail_locked(
+        std::shared_ptr<Segment>& appender_cached_seg);
     [[nodiscard]] Result<TailLocation> ensure_space_for_record_locked(const TailLocation& tail,
                                                                       size_t payload_len);
 
@@ -285,8 +405,10 @@ private:
     QueueImpl() = default;
 
     [[nodiscard]] Result<TailLocation> cold_start_recover_segments(bool create_seg0_if_missing);
+    [[nodiscard]] Status recover_tail_locked(bool need_mark_consistent);
     [[nodiscard]] Status recover_tail_after_owner_dead_locked();
     void cleanup_orphan_files_after_tail(SegmentId tail_seg_id) noexcept;
+    void release_ipc_fc_slot_if_held() noexcept;
 
     std::filesystem::path dir_;
     std::filesystem::path locks_dir_;
@@ -297,15 +419,27 @@ private:
 
     QueueId queue_id_{};
     QueueConfig config_{};
+    uint64_t index_spacing_mask_ = 0;
     FlockGuard alive_lock_;
     ControlBlockHandle control_;
     MetricsCounters metrics_;
+
     std::mutex preheater_mu_;
     std::unique_ptr<SegmentPreheater> preheater_;
     uint64_t preheat_trigger_offset_ = std::numeric_limits<uint64_t>::max();
     std::atomic<bool> seg0_preheat_notified_{false};
 
-    std::atomic<uint32_t> active_appenders_{0};
+    // Process-level writer mode lock & Level-2 IPC-FC lease
+    std::mutex writer_lock_mu_;
+    FlockGuard writer_lock_;
+    size_t normal_writer_refs_ = 0;
+    bool exclusive_writer_held_ = false;
+    std::atomic<size_t> ipc_fc_slot_{AppenderState::kNoFcSlot};
+    std::atomic<bool> ipc_fc_slot_activated_{false};
+    alignas(kCacheLineSize) std::atomic<bool> local_ipc_slot_busy_{false};
+
+    // Level-1 In-Process Flat Combining table
+    alignas(kCacheLineSize) std::atomic<uint32_t> active_appenders_{0};
     std::atomic<uint32_t> fc_slot_bound_{0};
     std::array<FcSlot, kMaxFcSlots> fc_slots_{};
 

@@ -240,7 +240,7 @@ void Segment::store_state_relaxed(uint64_t offset, uint64_t word) noexcept {
 
 bool Segment::can_fit_record(uint64_t offset, uint64_t payload_len) const noexcept {
     if (offset < kSegmentHeaderSize || (offset % kRecordAlignment) != 0 ||
-        offset > header_.segment_capacity) {
+        offset > segment_capacity_) {
         return false;
     }
     uint64_t padded = 0;
@@ -248,11 +248,11 @@ bool Segment::can_fit_record(uint64_t offset, uint64_t payload_len) const noexce
     if (!record_total_size_checked(payload_len, padded, total)) {
         return false;
     }
-    if (total > header_.segment_capacity - offset) {
+    if (total > segment_capacity_ - offset) {
         return false;
     }
     uint64_t after = offset + total;
-    return (header_.segment_capacity - after) >= kSealReserveSize;
+    return (segment_capacity_ - after) >= kSealReserveSize;
 }
 
 Result<uint64_t> Segment::write_and_commit(uint64_t offset,
@@ -268,25 +268,28 @@ Result<uint64_t> Segment::write_and_commit(uint64_t offset,
         return Status::Error(ErrorCode::NoSpace, "record does not fit in segment");
     }
 
-    uint64_t next_offset = offset + total_size;
-    RecordHeader* hdr = mutable_header_at(offset);
-
+    uint8_t* const base = mapping_.mutable_data();
     const bool use_crc = (checksum_mode == ChecksumMode::Crc32c);
-    const uint8_t flags = use_crc ? kRecordFlagHasCrc32c : 0U;
     const uint32_t payload_crc =
-        use_crc ? (has_precomputed_crc ? precomputed_crc : crc32c(payload.data(), payload.size()))
+        use_crc ? (has_precomputed_crc ? precomputed_crc
+                                       : crc32c_inline(payload.data(), payload.size()))
                 : 0U;
+
+#if CHRONICLEPULSE_ENABLE_FAULT_INJECTION
+    const uint64_t next_offset = offset + total_size;
+    auto* hdr = reinterpret_cast<RecordHeader*>(base + offset);
+    const uint8_t flags = use_crc ? kRecordFlagHasCrc32c : 0U;
     const uint64_t committed_word =
         make_state_word(RecordState::Committed, flags, payload.size());
     const uint32_t header_crc = compute_record_header_crc(committed_word, sequence, payload_crc, 0);
 
-#if CHRONICLEPULSE_ENABLE_FAULT_INJECTION
     // 1. Mark slot as Writing (invisible to readers; exercises X01-a fault pause hooks).
-    store_state_relaxed(offset, make_state_word(RecordState::Writing, 0, 0));
+    std::atomic_ref<uint64_t>(hdr->state_word)
+        .store(make_state_word(RecordState::Writing, 0, 0), std::memory_order_relaxed);
     CP_FAULT_POINT(WriteStart);
 
     // 2. Write payload (split mid-way when fault injection is enabled for X01-a testing).
-    uint8_t* dst = mapping_.mutable_data() + offset + kRecordHeaderSize;
+    uint8_t* dst = base + offset + kRecordHeaderSize;
     if (!payload.empty()) {
         size_t half = payload.size() / 2;
         if (half > 0) {
@@ -309,41 +312,25 @@ Result<uint64_t> Segment::write_and_commit(uint64_t offset,
 
     // 4. ANTI-GHOST SENTINEL (X01-b): clear next slot's 8-byte state_word to Empty BEFORE releasing
     //    current slot as Committed. Guaranteed safe because can_fit_record reserved kSealReserveSize.
-    store_state_relaxed(next_offset, make_state_word(RecordState::Empty, 0, 0));
+    auto* next_hdr = reinterpret_cast<RecordHeader*>(base + next_offset);
+    std::atomic_ref<uint64_t>(next_hdr->state_word)
+        .store(make_state_word(RecordState::Empty, 0, 0), std::memory_order_relaxed);
 
     CP_FAULT_POINT(WriteBeforeCommit);
 
     // 5. UNIQUE ATOMIC COMMIT POINT: release-store Committed state_word.
-    store_state_release(offset, committed_word);
-#else
-    // Production single-RFO commit burst:
-    // Keep `[offset, offset + 32)` untouched (state_word == Empty, MESI Shared across spinning
-    // readers) while writing payload bytes and next_offset anti-ghost sentinel, then write all
-    // 32 bytes of RecordHeader + release state_word in one contiguous 5-store burst (1 RFO instead of 3).
-    uint8_t* dst = mapping_.mutable_data() + offset + kRecordHeaderSize;
-    if (!payload.empty()) [[likely]] {
-        if (padded_len > payload.size()) {
-            const uint64_t zero64 = 0ULL;
-            std::memcpy(dst + padded_len - sizeof(uint64_t), &zero64, sizeof(uint64_t));
-        }
-        std::memcpy(dst, payload.data(), payload.size());
-    }
-
-    // Clear next slot's 8-byte state_word to Empty BEFORE touching/releasing current RecordHeader (X01-b).
-    store_state_relaxed(next_offset, make_state_word(RecordState::Empty, 0, 0));
-
-    hdr->sequence = sequence;
-    hdr->payload_crc32c = payload_crc;
-    hdr->header_crc32c = header_crc;
-    hdr->aux = 0;
-    store_state_release(offset, committed_word);
-#endif
-
+    std::atomic_ref<uint64_t>(hdr->state_word).store(committed_word, std::memory_order_release);
     return next_offset;
+#else
+    return write_and_commit_unchecked(base, offset, sequence, payload.data(), payload.size(),
+                                      padded_len, total_size, use_crc, payload_crc);
+#endif
 }
 
 MutableByteSpan Segment::begin_in_place_write(uint64_t offset, size_t payload_len) noexcept {
+#if CHRONICLEPULSE_ENABLE_FAULT_INJECTION
     store_state_relaxed(offset, make_state_word(RecordState::Writing, 0, 0));
+#endif
     auto* dst = reinterpret_cast<std::byte*>(mapping_.mutable_data() + offset + kRecordHeaderSize);
     return MutableByteSpan(dst, payload_len);
 }
@@ -359,29 +346,38 @@ Result<uint64_t> Segment::finish_in_place_commit(uint64_t offset,
         return Status::Error(ErrorCode::NoSpace, "in-place record does not fit in segment");
     }
 
-    uint64_t next_offset = offset + total_size;
-    uint8_t* dst = mapping_.mutable_data() + offset + kRecordHeaderSize;
+    uint8_t* const base = mapping_.mutable_data();
+    const uint64_t next_offset = offset + total_size;
+    uint8_t* dst = base + offset + kRecordHeaderSize;
     if (padded_len > payload_len) {
-        std::memset(dst + payload_len, 0, static_cast<size_t>(padded_len - payload_len));
+        // dst[0..payload_len) already holds caller's payload; zero only tail bytes [payload_len, padded_len).
+        uint64_t tail_word = 0;
+        std::memcpy(&tail_word, dst + padded_len - sizeof(uint64_t), sizeof(uint64_t));
+        const unsigned keep_bytes = static_cast<unsigned>(payload_len & 7ULL);
+        const uint64_t keep_mask = (1ULL << (keep_bytes * 8U)) - 1ULL;
+        tail_word &= keep_mask;
+        std::memcpy(dst + padded_len - sizeof(uint64_t), &tail_word, sizeof(uint64_t));
     }
 
     const bool use_crc = (checksum_mode == ChecksumMode::Crc32c);
     const uint8_t flags = use_crc ? kRecordFlagHasCrc32c : 0U;
-    const uint32_t payload_crc = use_crc ? crc32c(dst, payload_len) : 0U;
+    const uint32_t payload_crc = use_crc ? crc32c_inline(dst, payload_len) : 0U;
     const uint64_t committed_word = make_state_word(RecordState::Committed, flags, payload_len);
 
-    RecordHeader* hdr = mutable_header_at(offset);
+    // Clear next slot sentinel before touching/releasing current RecordHeader (X01-b).
+    auto* next_hdr = reinterpret_cast<RecordHeader*>(base + next_offset);
+    std::atomic_ref<uint64_t>(next_hdr->state_word)
+        .store(make_state_word(RecordState::Empty, 0, 0), std::memory_order_relaxed);
+
+    auto* hdr = reinterpret_cast<RecordHeader*>(base + offset);
     hdr->sequence = sequence;
     hdr->payload_crc32c = payload_crc;
     hdr->aux = 0;
     hdr->header_crc32c = compute_record_header_crc(committed_word, sequence, payload_crc, 0);
 
-    // Clear next slot sentinel before release commit (X01-b)
-    store_state_relaxed(next_offset, make_state_word(RecordState::Empty, 0, 0));
-
     CP_FAULT_POINT(WriteBeforeCommit);
 
-    store_state_release(offset, committed_word);
+    std::atomic_ref<uint64_t>(hdr->state_word).store(committed_word, std::memory_order_release);
     return next_offset;
 }
 
@@ -393,18 +389,19 @@ Status Segment::write_seal(uint64_t offset,
                            SegmentId next_segment_id,
                            Sequence next_base_seq) {
     if (offset < kSegmentHeaderSize || (offset % kRecordAlignment) != 0 ||
-        offset + kSealReserveSize > header_.segment_capacity) {
+        offset + kSealReserveSize > segment_capacity_) {
         return Status::Error(ErrorCode::CorruptedData, "invalid offset for segment seal");
     }
+    uint8_t* const base = mapping_.mutable_data();
     const uint64_t sealed_word = make_state_word(RecordState::Sealed, 0, 0);
-    RecordHeader* hdr = mutable_header_at(offset);
+    auto* hdr = reinterpret_cast<RecordHeader*>(base + offset);
     hdr->sequence = next_base_seq;
     hdr->payload_crc32c = 0;
     hdr->aux = next_segment_id;
     hdr->header_crc32c = compute_record_header_crc(sealed_word, next_base_seq, 0, next_segment_id);
 
     // Atomic release publish of Seal/EOF marker
-    store_state_release(offset, sealed_word);
+    std::atomic_ref<uint64_t>(hdr->state_word).store(sealed_word, std::memory_order_release);
     return Status::Ok();
 }
 
@@ -414,15 +411,20 @@ ReadRecordResult Segment::inspect_slot(uint64_t offset,
                                        bool verify_payload_crc) const noexcept {
     ReadRecordResult res;
     if (offset < kSegmentHeaderSize || (offset % kRecordAlignment) != 0 ||
-        offset + sizeof(RecordHeader) > header_.segment_capacity) [[unlikely]] {
+        offset + sizeof(RecordHeader) > segment_capacity_) [[unlikely]] {
         res.kind = ReadRecordResult::Kind::Corrupted;
         res.error_code = ErrorCode::CorruptedData;
         res.error_msg = "slot offset out of segment bounds";
         return res;
     }
 
+    const uint8_t* const base = mapping_.data();
+    const auto* hdr = reinterpret_cast<const RecordHeader*>(base + offset);
+
     // Acquire load on state_word synchronizes-with writer's release store.
-    const uint64_t word = load_state_acquire(offset);
+    const uint64_t word =
+        std::atomic_ref<uint64_t>(*const_cast<uint64_t*>(&hdr->state_word))
+            .load(std::memory_order_acquire);
     const uint8_t state_raw = decode_state_raw(word);
     if (!is_valid_state_raw(state_raw)) [[unlikely]] {
         res.kind = ReadRecordResult::Kind::Corrupted;
@@ -437,7 +439,6 @@ ReadRecordResult Segment::inspect_slot(uint64_t offset,
         return res;
     }
 
-    const RecordHeader* hdr = header_at(offset);
     if (state == RecordState::Sealed) [[unlikely]] {
         if (decode_flags(word) != 0 || decode_payload_length(word) != 0) {
             res.kind = ReadRecordResult::Kind::Corrupted;
@@ -447,9 +448,10 @@ ReadRecordResult Segment::inspect_slot(uint64_t offset,
         }
         const uint64_t next_seg = hdr->aux;
         const uint64_t next_seq = hdr->sequence;
-        const uint32_t expected_hcrc = compute_record_header_crc(word, next_seq, hdr->payload_crc32c, next_seg);
+        const uint32_t expected_hcrc =
+            compute_record_header_crc(word, next_seq, hdr->payload_crc32c, next_seg);
         if (hdr->payload_crc32c != 0 || hdr->header_crc32c != expected_hcrc ||
-            next_seg != header_.segment_id + 1) {
+            next_seg != segment_id_ + 1) {
             res.kind = ReadRecordResult::Kind::Corrupted;
             res.error_code = ErrorCode::CorruptedData;
             res.error_msg = "corrupted sealed header";
@@ -486,8 +488,8 @@ ReadRecordResult Segment::inspect_slot(uint64_t offset,
     uint64_t padded_len = 0;
     uint64_t total_size = 0;
     if (!record_total_size_checked(payload_len, padded_len, total_size) ||
-        total_size > header_.segment_capacity - offset ||
-        (header_.segment_capacity - (offset + total_size)) < kSealReserveSize) [[unlikely]] {
+        total_size > segment_capacity_ - offset ||
+        (segment_capacity_ - (offset + total_size)) < kSealReserveSize) [[unlikely]] {
         res.kind = ReadRecordResult::Kind::Corrupted;
         res.error_code = ErrorCode::CorruptedData;
         res.error_msg = "record length overflows segment bounds";
@@ -513,9 +515,9 @@ ReadRecordResult Segment::inspect_slot(uint64_t offset,
     }
 
     const auto* payload_ptr =
-        reinterpret_cast<const std::byte*>(mapping_.data() + offset + kRecordHeaderSize);
+        reinterpret_cast<const std::byte*>(base + offset + kRecordHeaderSize);
     if (verify_payload_crc && (flags & kRecordFlagHasCrc32c) != 0U) {
-        const uint32_t actual_crc = crc32c(payload_ptr, static_cast<size_t>(payload_len));
+        const uint32_t actual_crc = crc32c_inline(payload_ptr, static_cast<size_t>(payload_len));
         if (actual_crc != payload_crc) [[unlikely]] {
             res.kind = ReadRecordResult::Kind::Corrupted;
             res.error_code = ErrorCode::CorruptedData;

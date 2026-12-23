@@ -29,6 +29,7 @@ public:
                                             const QueueConfig& config = {});
 
     [[nodiscard]] Result<Appender> create_appender();
+    [[nodiscard]] Result<Appender> create_exclusive_appender();
     [[nodiscard]] Result<Tailer> subscribe(
         const SubscribeOptions& options = SubscribeOptions::Anonymous());
 
@@ -49,6 +50,7 @@ public:
     [[nodiscard]] Status rebuild_index(SegmentId segment_id);
     [[nodiscard]] Status rebuild_all_indexes();
     [[nodiscard]] MetricsSnapshot metrics() const noexcept;
+    [[nodiscard]] uint64_t segment_rolls() const noexcept;
 
 private:
     explicit Queue(std::shared_ptr<detail::QueueImpl> impl);

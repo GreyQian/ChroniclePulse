@@ -3,10 +3,17 @@
 #include "chroniclepulse/config.hpp"
 #include "chroniclepulse/types.hpp"
 #include "core/record_format.hpp"
+#include "storage/crc32c.hpp"
 #include "storage/file_mapping.hpp"
 
+#include <atomic>
+#include <cstring>
 #include <filesystem>
 #include <memory>
+
+#if defined(__x86_64__) || defined(_M_X64)
+#include <immintrin.h>
+#endif
 
 namespace chroniclepulse::detail {
 
@@ -37,6 +44,108 @@ struct ReadRecordResult {
 };
 static_assert(std::is_trivially_destructible_v<ReadRecordResult>);
 
+// Inline overlapping copy for <= 64 B payloads (zero memcpy@plt call / zero register spill);
+// delegates > 64 B to libc memcpy.
+inline void copy_payload_fast(uint8_t* __restrict dst,
+                              const void* __restrict src,
+                              size_t len) noexcept {
+    if (len == 0) {
+        return;
+    }
+#if defined(__AVX2__) && (defined(__x86_64__) || defined(_M_X64))
+    if (len <= 64) {
+        const auto* s = static_cast<const uint8_t*>(src);
+        if (len >= 32) {
+            const __m256i v0 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(s));
+            const __m256i v1 = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(s + len - 32));
+            _mm256_storeu_si256(reinterpret_cast<__m256i*>(dst), v0);
+            _mm256_storeu_si256(reinterpret_cast<__m256i*>(dst + len - 32), v1);
+            return;
+        }
+        if (len >= 16) {
+            const __m128i v0 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(s));
+            const __m128i v1 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(s + len - 16));
+            _mm_storeu_si128(reinterpret_cast<__m128i*>(dst), v0);
+            _mm_storeu_si128(reinterpret_cast<__m128i*>(dst + len - 16), v1);
+            return;
+        }
+        if (len >= 8) {
+            uint64_t a = 0;
+            uint64_t b = 0;
+            std::memcpy(&a, s, 8);
+            std::memcpy(&b, s + len - 8, 8);
+            std::memcpy(dst, &a, 8);
+            std::memcpy(dst + len - 8, &b, 8);
+            return;
+        }
+        if (len >= 4) {
+            uint32_t a = 0;
+            uint32_t b = 0;
+            std::memcpy(&a, s, 4);
+            std::memcpy(&b, s + len - 4, 4);
+            std::memcpy(dst, &a, 4);
+            std::memcpy(dst + len - 4, &b, 4);
+            return;
+        }
+        dst[0] = s[0];
+        if (len >= 2) {
+            dst[len >> 1U] = s[len >> 1U];
+            dst[len - 1] = s[len - 1];
+        }
+        return;
+    }
+#elif defined(__SSE2__) && (defined(__x86_64__) || defined(_M_X64))
+    if (len <= 64) {
+        const auto* s = static_cast<const uint8_t*>(src);
+        if (len >= 32) {
+            const __m128i a = _mm_loadu_si128(reinterpret_cast<const __m128i*>(s));
+            const __m128i b = _mm_loadu_si128(reinterpret_cast<const __m128i*>(s + 16));
+            const __m128i c = _mm_loadu_si128(reinterpret_cast<const __m128i*>(s + len - 32));
+            const __m128i d = _mm_loadu_si128(reinterpret_cast<const __m128i*>(s + len - 16));
+            _mm_storeu_si128(reinterpret_cast<__m128i*>(dst), a);
+            _mm_storeu_si128(reinterpret_cast<__m128i*>(dst + 16), b);
+            _mm_storeu_si128(reinterpret_cast<__m128i*>(dst + len - 32), c);
+            _mm_storeu_si128(reinterpret_cast<__m128i*>(dst + len - 16), d);
+            return;
+        }
+        if (len >= 16) {
+            const __m128i v0 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(s));
+            const __m128i v1 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(s + len - 16));
+            _mm_storeu_si128(reinterpret_cast<__m128i*>(dst), v0);
+            _mm_storeu_si128(reinterpret_cast<__m128i*>(dst + len - 16), v1);
+            return;
+        }
+        if (len >= 8) {
+            uint64_t a = 0;
+            uint64_t b = 0;
+            std::memcpy(&a, s, 8);
+            std::memcpy(&b, s + len - 8, 8);
+            std::memcpy(dst, &a, 8);
+            std::memcpy(dst + len - 8, &b, 8);
+            return;
+        }
+        if (len >= 4) {
+            uint32_t a = 0;
+            uint32_t b = 0;
+            std::memcpy(&a, s, 4);
+            std::memcpy(&b, s + len - 4, 4);
+            std::memcpy(dst, &a, 4);
+            std::memcpy(dst + len - 4, &b, 4);
+            return;
+        }
+        dst[0] = s[0];
+        if (len >= 2) {
+            dst[len >> 1U] = s[len >> 1U];
+            dst[len - 1] = s[len - 1];
+        }
+        return;
+    }
+#endif
+    std::memcpy(dst, src, len);
+}
+
+// Slim Segment (~112 B instead of 4,168 B): all hot metadata (`segment_id_`, `base_sequence_`,
+// `segment_capacity_`, and `mapping_`) fit inside Cache Line 0!
 class Segment {
 public:
     // Create a fresh candidate segment, fallocate, format header, atomically rename to seg_<id>.cpq,
@@ -70,17 +179,30 @@ public:
         uint64_t expected_capacity,
         bool writable);
 
-    [[nodiscard]] SegmentId segment_id() const noexcept { return header_.segment_id; }
-    [[nodiscard]] Sequence base_sequence() const noexcept { return header_.base_sequence; }
-    [[nodiscard]] uint64_t capacity() const noexcept { return header_.segment_capacity; }
+    [[nodiscard]] SegmentId segment_id() const noexcept { return segment_id_; }
+    [[nodiscard]] Sequence base_sequence() const noexcept { return base_sequence_; }
+    [[nodiscard]] uint64_t capacity() const noexcept { return segment_capacity_; }
+    [[nodiscard]] uint64_t segment_capacity() const noexcept { return segment_capacity_; }
     [[nodiscard]] bool writable() const noexcept { return mapping_.writable(); }
     [[nodiscard]] const std::filesystem::path& path() const noexcept { return path_; }
+    [[nodiscard]] const FileMapping& mapping() const noexcept { return mapping_; }
+    [[nodiscard]] const uint8_t* data() const noexcept { return mapping_.data(); }
+    [[nodiscard]] uint8_t* mutable_data() noexcept { return mapping_.mutable_data(); }
+    [[nodiscard]] uint64_t record_count_hint() const noexcept { return 0; }
+
+    [[nodiscard]] SegmentHeader header() const noexcept {
+        SegmentHeader hdr{};
+        if (mapping_.data() != nullptr && mapping_.size() >= sizeof(SegmentHeader)) {
+            std::memcpy(&hdr, mapping_.data(), sizeof(hdr));
+        }
+        return hdr;
+    }
 
     // Atomic state_word accessors (must be 8-byte aligned and in [kSegmentHeaderSize, capacity - 32]).
     [[nodiscard]] uint64_t load_state_acquire(uint64_t offset) const noexcept;
     [[nodiscard]] const uint64_t* state_word_ptr(uint64_t offset) const noexcept {
         if (offset < kSegmentHeaderSize || (offset % kRecordAlignment) != 0 ||
-            offset + sizeof(RecordHeader) > header_.segment_capacity) [[unlikely]] {
+            offset + sizeof(RecordHeader) > segment_capacity_) [[unlikely]] {
             return nullptr;
         }
         return &header_at(offset)->state_word;
@@ -90,6 +212,110 @@ public:
 
     // Check whether a record of payload_len + seal reserve fits starting at offset.
     [[nodiscard]] bool can_fit_record(uint64_t offset, uint64_t payload_len) const noexcept;
+
+    // Fast pre-checked fit predicate: caller guarantees offset is aligned >= kSegmentHeaderSize
+    // and total_bytes was computed via record_total_size_checked().
+    [[nodiscard]] bool can_fit_record_fast(uint64_t offset, uint64_t total_bytes) const noexcept {
+        return (offset <= segment_capacity_) &&
+               (total_bytes <= segment_capacity_ - offset) &&
+               ((segment_capacity_ - offset - total_bytes) >= kSealReserveSize);
+    }
+
+    // Ultra-fast inlined single-RFO commit burst (production build only, caller verified fit & base).
+    [[nodiscard]] static inline uint64_t write_and_commit_unchecked(
+        uint8_t* base,
+        uint64_t offset,
+        Sequence sequence,
+        const void* payload_data,
+        size_t payload_len,
+        uint64_t padded_len,
+        uint64_t total_size,
+        bool use_crc,
+        uint32_t precomputed_crc) noexcept {
+        const uint64_t next_offset = offset + total_size;
+        uint8_t* dst = base + offset + kRecordHeaderSize;
+        if (payload_len > 0) [[likely]] {
+            if (padded_len > payload_len) {
+                const uint64_t zero64 = 0ULL;
+                std::memcpy(dst + padded_len - sizeof(uint64_t), &zero64, sizeof(uint64_t));
+            }
+            copy_payload_fast(dst, payload_data, payload_len);
+        }
+
+        const uint8_t flags = use_crc ? kRecordFlagHasCrc32c : 0U;
+        const uint32_t payload_crc = use_crc ? precomputed_crc : 0U;
+        const uint64_t committed_word =
+            make_state_word(RecordState::Committed, flags, payload_len);
+        const uint32_t header_crc =
+            compute_record_header_crc(committed_word, sequence, payload_crc, 0);
+
+        // Anti-ghost sentinel (X01-b) BEFORE touching/releasing current RecordHeader.
+        auto* next_hdr = reinterpret_cast<RecordHeader*>(base + next_offset);
+        std::atomic_ref<uint64_t>(next_hdr->state_word)
+            .store(make_state_word(RecordState::Empty, 0, 0), std::memory_order_relaxed);
+
+        auto* hdr = reinterpret_cast<RecordHeader*>(base + offset);
+        hdr->sequence = sequence;
+        hdr->payload_crc32c = payload_crc;
+        hdr->header_crc32c = header_crc;
+        hdr->aux = 0;
+        std::atomic_ref<uint64_t>(hdr->state_word)
+            .store(committed_word, std::memory_order_release);
+        return next_offset;
+    }
+
+    // Exclusive-writer single-pass fused copy+pad+CRC32C commit with optional seq_cst XCHG
+    // (simultaneously publishes Committed and establishes StoreLoad barrier for Dekker wakeup!).
+    [[nodiscard]] static inline uint64_t write_and_commit_exclusive_unchecked(
+        uint8_t* base,
+        uint64_t offset,
+        Sequence sequence,
+        const void* payload_data,
+        size_t payload_len,
+        uint64_t padded_len,
+        uint64_t total_size,
+        bool use_crc,
+        bool seq_cst_commit) noexcept {
+        const uint64_t next_offset = offset + total_size;
+        uint8_t* dst = base + offset + kRecordHeaderSize;
+        uint32_t payload_crc = 0U;
+        if (payload_len > 0) [[likely]] {
+            if (use_crc) {
+                payload_crc = copy_and_crc32c_padded(
+                    dst, payload_data, payload_len, static_cast<size_t>(padded_len));
+            } else {
+                if (padded_len > payload_len) {
+                    const uint64_t zero64 = 0ULL;
+                    std::memcpy(dst + padded_len - sizeof(uint64_t), &zero64, sizeof(uint64_t));
+                }
+                copy_payload_fast(dst, payload_data, payload_len);
+            }
+        }
+
+        const uint8_t flags = use_crc ? kRecordFlagHasCrc32c : 0U;
+        const uint64_t committed_word =
+            make_state_word(RecordState::Committed, flags, payload_len);
+        const uint32_t header_crc =
+            compute_record_header_crc(committed_word, sequence, payload_crc, 0);
+
+        auto* next_hdr = reinterpret_cast<RecordHeader*>(base + next_offset);
+        std::atomic_ref<uint64_t>(next_hdr->state_word)
+            .store(make_state_word(RecordState::Empty, 0, 0), std::memory_order_relaxed);
+
+        auto* hdr = reinterpret_cast<RecordHeader*>(base + offset);
+        hdr->sequence = sequence;
+        hdr->payload_crc32c = payload_crc;
+        hdr->header_crc32c = header_crc;
+        hdr->aux = 0;
+        if (seq_cst_commit) {
+            (void)std::atomic_ref<uint64_t>(hdr->state_word)
+                .exchange(committed_word, std::memory_order_seq_cst);
+        } else {
+            std::atomic_ref<uint64_t>(hdr->state_word)
+                .store(committed_word, std::memory_order_release);
+        }
+        return next_offset;
+    }
 
     // Copy-path write and atomic release commit (with fault injection hooks).
     [[nodiscard]] Result<uint64_t> write_and_commit(uint64_t offset,
@@ -128,8 +354,13 @@ public:
     [[nodiscard]] Status sync_all() const { return mapping_.sync_all(); }
 
 private:
-    Segment(std::filesystem::path path, SegmentHeader header, FileMapping mapping)
-        : path_(std::move(path)), header_(header), mapping_(std::move(mapping)) {}
+    Segment(std::filesystem::path path, const SegmentHeader& header, FileMapping mapping)
+        : segment_id_(header.segment_id),
+          base_sequence_(header.base_sequence),
+          segment_capacity_(header.segment_capacity),
+          mapping_(std::move(mapping)),
+          flags_(header.flags),
+          path_(std::move(path)) {}
 
     [[nodiscard]] RecordHeader* mutable_header_at(uint64_t offset) noexcept {
         return reinterpret_cast<RecordHeader*>(mapping_.mutable_data() + offset);
@@ -138,9 +369,14 @@ private:
         return reinterpret_cast<const RecordHeader*>(mapping_.data() + offset);
     }
 
-    std::filesystem::path path_;
-    SegmentHeader header_{};
+    // Hot Cache Line 0 (~56 bytes): segment identity, capacity, and mapping pointer/flags together!
+    SegmentId segment_id_ = 0;
+    Sequence base_sequence_ = 0;
+    uint64_t segment_capacity_ = 0;
     FileMapping mapping_;
+    // Cold fields on Cache Line 1+:
+    uint32_t flags_ = 0;
+    std::filesystem::path path_;
 };
 
 }  // namespace chroniclepulse::detail

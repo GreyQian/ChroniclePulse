@@ -194,6 +194,48 @@ struct alignas(8) CheckpointFile {
 static_assert(sizeof(CheckpointFile) == 128);
 static_assert(offsetof(CheckpointFile, crc32c) == 124);
 
+inline constexpr size_t kMaxIpcFcSlots = 10;
+inline constexpr size_t kIpcFcMaxInlineBytes = 256;
+inline constexpr uint32_t kIpcFcFlagUseCrc = 1U << 0U;
+inline constexpr uint32_t kIpcFcFlagFsyncEveryRecord = 1U << 1U;
+
+enum class IpcFcState : uint32_t {
+    Idle = 0,
+    Pending = 1,
+    Claimed = 2,
+    Done = 3,
+    Fallback = 4,
+    SyncError = 5,
+};
+
+struct alignas(64) IpcFcHeader {
+    uint32_t active_slots_mask;
+    uint32_t ipc_writer_count;
+    uint32_t combiner_epoch;
+    uint32_t reserved0;
+    uint8_t pad[48];
+};
+static_assert(sizeof(IpcFcHeader) == 64);
+
+struct alignas(64) IpcFcSlot {
+    // Cache line 0 (64 B): cross-process combining coordination & results
+    uint32_t state;
+    uint32_t req_gen;
+    uint32_t payload_len;
+    uint32_t precomputed_crc;
+    uint64_t result_seq;
+    uint64_t result_seg_id;
+    uint64_t result_offset;
+    uint32_t flags;
+    int32_t owner_pid;
+    int32_t sync_errno;
+    uint32_t reserved0;
+    uint64_t reserved1;
+    // Cache lines 1..4 (256 B): self-contained inline payload staging
+    uint8_t payload[kIpcFcMaxInlineBytes];
+};
+static_assert(sizeof(IpcFcSlot) == 320);
+
 struct alignas(64) ControlBlock {
     // Cache line 0: identity & health
     char magic[8];
@@ -202,7 +244,7 @@ struct alignas(64) ControlBlock {
     uint64_t boot_epoch;
     uint8_t queue_id[16];
     uint32_t corrupted;
-    uint32_t reserved0;
+    uint32_t exclusive_writer_active;
     uint8_t pad0[16];
 
     // Cache lines 1-2: process-shared robust write mutex + TTAS busy indicator
@@ -240,7 +282,13 @@ struct alignas(64) ControlBlock {
     uint32_t reserved7;
     uint8_t pad7[32];
 
-    uint8_t rest[4096 - 512];
+    // Cache line 8: cross-process Flat Combining header (offsets 512..575)
+    alignas(64) IpcFcHeader ipc_fc_header;
+
+    // Cache lines 9..58: 10 cross-process Flat Combining slots (offsets 576..3775)
+    alignas(64) IpcFcSlot ipc_fc_slots[kMaxIpcFcSlots];
+
+    uint8_t rest[4096 - 3776];
 };
 static_assert(sizeof(ControlBlock) == 4096);
 static_assert(offsetof(ControlBlock, write_mutex) == 64);
@@ -248,6 +296,8 @@ static_assert(offsetof(ControlBlock, published_seq_end) == 192);
 static_assert(offsetof(ControlBlock, notify_seq) == 256);
 static_assert(offsetof(ControlBlock, preheat_state) == 320);
 static_assert(offsetof(ControlBlock, corrupted_segment_id) == 448);
+static_assert(offsetof(ControlBlock, ipc_fc_header) == 512);
+static_assert(offsetof(ControlBlock, ipc_fc_slots) == 576);
 
 [[nodiscard]] inline uint32_t compute_record_header_crc(uint64_t state_word,
                                                         uint64_t sequence,
