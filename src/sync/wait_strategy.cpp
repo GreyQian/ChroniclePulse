@@ -27,7 +27,7 @@ inline void cpu_relax() noexcept {
 #endif
 }
 
-#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
+#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__)) && !defined(__SANITIZE_THREAD__)
 
 bool detect_waitpkg() noexcept {
     __builtin_cpu_init();
@@ -37,8 +37,8 @@ bool detect_waitpkg() noexcept {
 const bool g_has_waitpkg = detect_waitpkg();
 
 // Intel Alder Lake+ WAITPKG hardware cache-line monitor wait:
-// Suspends the core in Ring-3 C0.1/C0.2 state watching `monitored_state_word` physical cache line,
-// waking in ~100-300 ns upon any cross-thread/cross-process store to the slot or at TSC deadline.
+// Suspends the core in Ring-3 C0.1 (ctrl=1, ~118ns cross-core wake) or C0.2 (ctrl=0, ~171ns wake,
+// deeper power & SMT savings) watching `monitored_state_word` physical cache line.
 __attribute__((target("waitpkg")))
 void umwait_on_slot(const uint64_t* monitored_state_word,
                     uint32_t c_state_ctrl,
@@ -78,9 +78,11 @@ void WaitStrategy::reset() noexcept {
     iter_ = 0;
 }
 
-bool WaitStrategy::step_nonblocking(const uint64_t* monitored_state_word) noexcept {
+bool WaitStrategy::step_nonblocking(const uint64_t* monitored_state_word,
+                                    uint64_t remaining_ns) noexcept {
     switch (config_.type) {
         case WaitStrategyType::BusySpin:
+            ++iter_;
             cpu_relax();
             return false;
 
@@ -97,22 +99,34 @@ bool WaitStrategy::step_nonblocking(const uint64_t* monitored_state_word) noexce
             if (iter_ < config_.spin_iterations + config_.yield_iterations) {
                 const uint32_t sub = iter_ - config_.spin_iterations;
                 ++iter_;
-#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
+#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__)) && !defined(__SANITIZE_THREAD__)
                 if (g_has_waitpkg) [[likely]] {
-                    // Use C0.1 (ctrl=1, ultra-fast wake) for early steps, then C0.2 (ctrl=0, deep
-                    // SMT/power savings) for ~1 us per step — avoiding Linux EEVDF sched_yield()
-                    // 1+ ms time-slice surrender spikes!
-                    const uint32_t ctrl = (sub < 8U) ? 1U : 0U;
-                    const uint64_t cycles = (sub < 8U) ? 1500ULL : 3500ULL;
+                    // Calibrated to Linux IA32_UMWAIT_CONTROL default quantum (100,000 TSC cyc ≈ 27us):
+                    // Phase 2: 4x C0.1 (ctrl=1, ~108us window, ~118ns hardware wake, frees SMT sibling)
+                    // Phase 3: remaining C0.2 (ctrl=0, ~216us+ window, ~171ns true C0.2 power savings)
+                    // Avoids Golden Cove <4000-cycle C0.2 demotion and 407-950ns timeout-rearm churn!
+                    constexpr uint64_t kWaitpkgQuantumCyc = 100'000ULL;
+                    const uint32_t c01_steps =
+                        (config_.yield_iterations >= 4U) ? 4U : config_.yield_iterations;
+                    const uint32_t ctrl = (sub < c01_steps) ? 1U : 0U;
+                    uint64_t cycles = kWaitpkgQuantumCyc;
+                    if (remaining_ns > 0ULL && remaining_ns < 40'000ULL) {
+                        // Conservative ~3 GHz clamp so short poll_wait() timeouts never overshoot.
+                        const uint64_t clamped = remaining_ns * 3ULL;
+                        if (clamped < cycles) {
+                            cycles = (clamped > 500ULL) ? clamped : 500ULL;
+                        }
+                    }
                     umwait_on_slot(monitored_state_word, ctrl, cycles);
                     return false;
                 }
 #else
                 (void)monitored_state_word;
+                (void)remaining_ns;
 #endif
-                // Fallback when WAITPKG is unavailable: progressive user-space pause without
-                // surrendering EEVDF scheduler quantum via sched_yield().
-                const uint32_t pauses = (sub < 16U) ? 4U : 8U;
+                // Fallback when WAITPKG is unavailable (or under TSan): progressive user-space pause
+                // without surrendering Linux EEVDF scheduler quantum via sched_yield().
+                const uint32_t pauses = (sub < 4U) ? 8U : 16U;
                 for (uint32_t p = 0; p < pauses; ++p) {
                     cpu_relax();
                 }

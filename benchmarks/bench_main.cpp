@@ -34,8 +34,8 @@ struct BenchConfig {
     uint64_t target_rate = 0;          // 0 = unthrottled capacity
     uint64_t segment_mb = 64;
     bool crc_on = true;
-    std::string read_mode = "copy";    // copy | borrowed
-    std::string write_mode = "copy";   // copy | inplace | batch
+    std::string read_mode = "copy";    // copy | borrowed | drain
+    std::string write_mode = "copy";   // copy | inplace | batch | exclusive
     size_t batch_size = 1;
     bool preheat_on = false;
     std::string wait_mode = "spin";    // spin | yield | hybrid | futex
@@ -125,12 +125,15 @@ RunResult run_threads_once(const BenchConfig& bc, size_t repeat_idx) {
     const uint64_t total_steady = measure_per_p * bc.producers;
 
     // For all-readers-done latency (max_i(r_i) - t0 per steady-state sequence):
-    // Track per-sequence max(r_i) and t0 when total_all <= 2,500,000 (32 MiB array).
-    const bool track_all_readers = (bc.consumers >= 1 && total_all <= 2'500'000ULL);
-    std::vector<std::atomic<uint64_t>> max_recv_ns(track_all_readers ? total_all : 0);
+    // Per-consumer non-atomic arrays eliminate cross-consumer LOCK CMPXCHG contention!
+    const bool track_all_readers =
+        (bc.consumers >= 1 && total_all <= 2'500'000ULL &&
+         total_all * bc.consumers <= 5'000'000ULL);
+    std::vector<std::vector<uint64_t>> cons_recv_ns(
+        track_all_readers ? bc.consumers : 0,
+        std::vector<uint64_t>(track_all_readers ? total_all : 0, 0));
     std::vector<uint64_t> seq_t0_ns(track_all_readers ? total_all : 0, 0);
     std::vector<uint8_t> seq_is_steady(track_all_readers ? total_all : 0, 0);
-    for (auto& a : max_recv_ns) a.store(0, std::memory_order_relaxed);
 
     ResourceSnapshot res_before = sample_self_resources();
     std::barrier start_barrier(static_cast<std::ptrdiff_t>(bc.producers + bc.consumers));
@@ -158,7 +161,9 @@ RunResult run_threads_once(const BenchConfig& bc, size_t repeat_idx) {
     for (size_t p = 0; p < bc.producers; ++p) {
         p_threads.emplace_back([&, p]() {
             pin_current_thread_to_cpu(pick_cpu(p, bc.pin_cores));
-            auto app_res = q.create_appender();
+            auto app_res = (bc.write_mode == "exclusive" && bc.producers == 1)
+                               ? q.create_exclusive_appender()
+                               : q.create_appender();
             if (!app_res) {
                 total_errors.fetch_add(1);
                 start_barrier.arrive_and_wait();
@@ -172,9 +177,10 @@ RunResult run_threads_once(const BenchConfig& bc, size_t repeat_idx) {
 
             start_barrier.arrive_and_wait();
             const uint64_t p_start = monotonic_ns();
-            uint64_t last_rolls = q.metrics().segment_rolls;
+            uint64_t last_rolls = q.segment_rolls();
+            uint64_t local_bytes_published = 0;
 
-            if (bc.write_mode == "batch" && bc.batch_size > 1) {
+            if ((bc.write_mode == "batch" || bc.write_mode == "exclusive") && bc.batch_size > 1) {
 #if CHRONICLEPULSE_ENABLE_BATCH
                 std::vector<std::vector<std::byte>> bbufs(bc.batch_size, std::vector<std::byte>(base_len, std::byte{0x3C}));
                 std::vector<ByteSpan> spans(bc.batch_size);
@@ -226,7 +232,7 @@ RunResult run_threads_once(const BenchConfig& bc, size_t repeat_idx) {
                             }
                         }
                     }
-                    uint64_t cur_rolls = q.metrics().segment_rolls;
+                    uint64_t cur_rolls = q.segment_rolls();
                     if (i >= warmup_per_p) {
                         uint64_t lat = t2 - t1;
                         prod_hists[p].record(lat);
@@ -238,7 +244,7 @@ RunResult run_threads_once(const BenchConfig& bc, size_t repeat_idx) {
                             prod_slow_seq[p] = br.first_sequence;
                             prod_slow_seg[p] = cur_rolls;
                         }
-                        total_bytes_published.fetch_add(br.committed_count * base_len, std::memory_order_relaxed);
+                        local_bytes_published += br.committed_count * base_len;
                     }
                     last_rolls = cur_rolls;
                     (void)t0_first;
@@ -294,7 +300,7 @@ RunResult run_threads_once(const BenchConfig& bc, size_t repeat_idx) {
                         seq_t0_ns[s] = t0;
                         seq_is_steady[s] = (i >= warmup_per_p) ? 1U : 0U;
                     }
-                    uint64_t cur_rolls = q.metrics().segment_rolls;
+                    uint64_t cur_rolls = q.segment_rolls();
                     if (i >= warmup_per_p) {
                         uint64_t lat = t2 - t1;
                         prod_hists[p].record(lat);
@@ -306,11 +312,12 @@ RunResult run_threads_once(const BenchConfig& bc, size_t repeat_idx) {
                             prod_slow_seq[p] = s;
                             prod_slow_seg[p] = cur_rolls;
                         }
-                        total_bytes_published.fetch_add(len, std::memory_order_relaxed);
+                        local_bytes_published += len;
                     }
                     last_rolls = cur_rolls;
                 }
             }
+            total_bytes_published.fetch_add(local_bytes_published, std::memory_order_relaxed);
             global_steady_end_ns.store(monotonic_ns(), std::memory_order_release);
         });
     }
@@ -343,10 +350,7 @@ RunResult run_threads_once(const BenchConfig& bc, size_t repeat_idx) {
                 }
                 expected_seq = seq + 1;
                 if (track_all_readers && seq < total_all) {
-                    uint64_t prev = max_recv_ns[seq].load(std::memory_order_relaxed);
-                    while (recv_ns > prev &&
-                           !max_recv_ns[seq].compare_exchange_weak(prev, recv_ns, std::memory_order_relaxed)) {
-                    }
+                    cons_recv_ns[c][seq] = recv_ns;
                 }
                 if (sz >= sizeof(BenchPayloadHeader)) {
                     BenchPayloadHeader hdr{};
@@ -388,6 +392,32 @@ RunResult run_threads_once(const BenchConfig& bc, size_t repeat_idx) {
                     }
                     uint64_t rns = monotonic_ns();
                     handle_payload(seq_res.value(), copy_buf.data(), copy_buf.size(), rns);
+                } else if (bc.read_mode == "drain") {
+                    const size_t rem = static_cast<size_t>(std::min<uint64_t>(64ULL, total_all - got));
+                    auto dr = tailer.drain(
+                        [&](const BorrowedRecord& rec) {
+                            uint64_t rns = monotonic_ns();
+                            handle_payload(rec.sequence, rec.payload.data(), rec.payload.size(), rns);
+                        },
+                        rem);
+                    if (!dr) {
+                        total_errors.fetch_add(1);
+                        break;
+                    }
+                    if (dr.value() == 0) {
+                        if (std::chrono::steady_clock::now() > deadline) break;
+                        if (bc.wait_mode == "yield") {
+                            ::sched_yield();
+                        } else if (bc.wait_mode != "spin") {
+                            auto v = tailer.poll_wait(std::chrono::milliseconds(5));
+                            if (v.ok()) {
+                                uint64_t rns = monotonic_ns();
+                                handle_payload(v.value().sequence(), v.value().payload().data(),
+                                               v.value().size(), rns);
+                                v.value().advance();
+                            }
+                        }
+                    }
                 } else {
                     auto v = (bc.wait_mode == "spin") ? tailer.poll()
                                                       : tailer.poll_wait(std::chrono::milliseconds(5));
@@ -447,7 +477,10 @@ RunResult run_threads_once(const BenchConfig& bc, size_t repeat_idx) {
     if (track_all_readers) {
         for (uint64_t s = 0; s < total_all; ++s) {
             if (seq_is_steady[s] != 0) {
-                uint64_t mr = max_recv_ns[s].load(std::memory_order_relaxed);
+                uint64_t mr = 0;
+                for (size_t c = 0; c < bc.consumers; ++c) {
+                    if (cons_recv_ns[c][s] > mr) mr = cons_recv_ns[c][s];
+                }
                 if (mr >= seq_t0_ns[s] && seq_t0_ns[s] > 0) {
                     out.all_readers_sched_hist.record(mr - seq_t0_ns[s]);
                 }
@@ -670,6 +703,7 @@ void run_replay_catchup_benchmark(const BenchConfig& bc) {
     std::atomic<uint64_t> live_published{kHistory};
 
     double replay_msg_s = 0.0;
+    double drain_replay_msg_s = 0.0;
     LatencyHistogram healthy_e2e;
     uint64_t slow_peak_backlog = 0;
     double slow_catchup_ms = 0.0;
@@ -722,6 +756,27 @@ void run_replay_catchup_benchmark(const BenchConfig& bc) {
         }
         uint64_t t1 = monotonic_ns();
         replay_msg_s = static_cast<double>(kHistory) / (static_cast<double>(t1 - t0) * 1e-9);
+
+        // Also benchmark zero-copy batch Tailer::drain() on the exact same 500k historical records!
+        if (t.value().seek_to_start().ok()) {
+            uint64_t dt0 = monotonic_ns();
+            uint64_t dgot = 0;
+            uint64_t dsink = 0;
+            while (dgot < kHistory) {
+                const size_t rem = static_cast<size_t>(std::min<uint64_t>(1024ULL, kHistory - dgot));
+                auto dr = t.value().drain(
+                    [&](const BorrowedRecord& rec) {
+                        dsink += rec.sequence;
+                        ++dgot;
+                    },
+                    rem);
+                if (!dr) break;
+            }
+            uint64_t dt1 = monotonic_ns();
+            if (dsink == 123456789ULL) std::cerr << dsink;
+            drain_replay_msg_s =
+                static_cast<double>(dgot) / (static_cast<double>(dt1 - dt0) * 1e-9);
+        }
     });
 
     std::thread slow_reader([&]() {
@@ -736,13 +791,23 @@ void run_replay_catchup_benchmark(const BenchConfig& bc) {
         uint64_t caught_up_ns = 0;
         uint64_t got = 0;
         while (got < kLiveCount) {
-            auto v = t.value().poll();
-            if (v.error_code() == ErrorCode::NoData) {
-                if (caught_up_ns == 0 && got > 0) caught_up_ns = monotonic_ns();
-                continue;
+            if (bc.read_mode == "drain") {
+                const size_t rem = static_cast<size_t>(std::min<uint64_t>(256ULL, kLiveCount - got));
+                auto dr = t.value().drain([&](const BorrowedRecord&) { ++got; }, rem);
+                if (!dr) break;
+                if (dr.value() == 0) {
+                    if (caught_up_ns == 0 && got > 0) caught_up_ns = monotonic_ns();
+                    continue;
+                }
+            } else {
+                auto v = t.value().poll();
+                if (v.error_code() == ErrorCode::NoData) {
+                    if (caught_up_ns == 0 && got > 0) caught_up_ns = monotonic_ns();
+                    continue;
+                }
+                v.value().advance();
+                ++got;
             }
-            v.value().advance();
-            ++got;
             if (caught_up_ns == 0 && (kHistory + got) >= live_published.load(std::memory_order_acquire)) {
                 caught_up_ns = monotonic_ns();
             }
@@ -763,6 +828,8 @@ void run_replay_catchup_benchmark(const BenchConfig& bc) {
               << " live=" << kLiveCount << "@250k/s"
               << " | replay_speed=" << replay_msg_s << " msg/s"
               << " (" << (replay_msg_s * static_cast<double>(len) / (1024.0 * 1024.0)) << " MiB/s)"
+              << " | drain_replay_speed=" << drain_replay_msg_s << " msg/s"
+              << " (" << (drain_replay_msg_s * static_cast<double>(len) / (1024.0 * 1024.0)) << " MiB/s)"
               << " | slow_peak_backlog=" << slow_peak_backlog
               << " catchup_time=" << slow_catchup_ms << " ms"
               << " | healthy_reader_sched: " << healthy_e2e.summary_us()
@@ -812,9 +879,7 @@ void run_wait_burst_benchmark(const BenchConfig& bc) {
 
         auto opt = SubscribeOptions::Anonymous(StartPosition::Earliest());
         opt.wait_strategy.type = parse_wait(wt);
-        opt.wait_strategy.spin_iterations = 200;
-        opt.wait_strategy.yield_iterations = 50;
-        opt.wait_strategy.futex_timeout_us = 2000;
+        // Use P04 calibrated WaitStrategyConfig defaults (100 spins, 12x 100k-cyc WAITPKG, futex_timeout_us=0).
 
         LatencyHistogram first_wake_hist;
         LatencyHistogram all_burst_hist;

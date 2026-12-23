@@ -36,9 +36,9 @@ enum class WaitStrategyType : uint8_t {
 
 struct WaitStrategyConfig {
     WaitStrategyType type = WaitStrategyType::Hybrid;
-    uint32_t spin_iterations = 200;
-    uint32_t yield_iterations = 50;
-    uint32_t futex_timeout_us = 1000;
+    uint32_t spin_iterations = 100;
+    uint32_t yield_iterations = 12;   // WAITPKG: 4x C0.1 (100k cyc) + 8x C0.2 (100k cyc) (~324us)
+    uint32_t futex_timeout_us = 0;    // 0 = use full remaining poll_wait() timeout (no spurious 1-2ms wakeups)
 };
 
 struct PreheaterConfig {
