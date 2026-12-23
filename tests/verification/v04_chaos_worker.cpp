@@ -32,6 +32,7 @@ struct SharedChaosLedger {
     std::atomic<uint64_t> confirmed_count{0};
     std::atomic<uint64_t> sacrificial_progress{0};
     std::atomic<uint64_t> named_ckpt_progress{0};
+    std::atomic<uint32_t> exclusive_ready{0};
     SharedChaosSlot slots[kMaxSlots];
 };
 
@@ -79,11 +80,28 @@ std::vector<std::byte> build_self_verifying_chaos_payload(uint32_t ptag,
     return out;
 }
 
+void record_ledger_confirmed(SharedChaosLedger* ledger,
+                             Sequence seq,
+                             uint32_t ptag,
+                             uint64_t lseq,
+                             size_t len,
+                             uint32_t pcrc) noexcept {
+    if (seq < SharedChaosLedger::kMaxSlots) {
+        auto& slot = ledger->slots[seq];
+        slot.producer_tag = ptag;
+        slot.local_seq = lseq;
+        slot.length = static_cast<uint32_t>(len);
+        slot.payload_crc = pcrc;
+        slot.state.store(1U, std::memory_order_release);
+        ledger->confirmed_count.fetch_add(1, std::memory_order_relaxed);
+    }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
     if (argc < 6) {
-        std::cerr << "usage: v04_chaos_worker <role> <qdir> <ledger_path> <arg1> <arg2> [seed]\n";
+        std::cerr << "usage: v04_chaos_worker <role> <qdir> <ledger_path> <arg1> <arg2> [seed] [sync]\n";
         return 2;
     }
     const std::string role = argv[1];
@@ -92,6 +110,7 @@ int main(int argc, char** argv) {
     const uint64_t arg1 = std::stoull(argv[4]);
     const uint64_t arg2 = std::stoull(argv[5]);
     const uint64_t seed = (argc >= 7) ? std::stoull(argv[6]) : 0x12345678ULL;
+    const std::string sync_arg = (argc >= 8) ? argv[7] : "none";
 
     auto* ledger = map_shared_ledger(ledger_path);
     if (ledger == nullptr) {
@@ -105,6 +124,9 @@ int main(int argc, char** argv) {
     cfg.index_spacing = 8;
     cfg.preheater.enabled = true;
     cfg.preheater.trigger_ratio = 0.25;
+    if (sync_arg == "fsync") {
+        cfg.sync_mode = SyncMode::FsyncEveryRecord;
+    }
 
     auto q_res = Queue::open(qdir, cfg);
     if (!q_res) {
@@ -115,8 +137,8 @@ int main(int argc, char** argv) {
     auto& q = q_res.value();
 
     if (role == "surviving_mt_writer") {
-        // Multi-threaded surviving producer process (exercises Flat Combining + cross-process IPC +
-        // live EOWNERDEAD takeover when sacrificial siblings get SIGKILLed!).
+        // Multi-threaded surviving producer process (exercises Level-1 Flat Combining + cross-process
+        // IPC + live EOWNERDEAD takeover when sacrificial siblings get SIGKILLed!).
         const uint32_t base_tag = static_cast<uint32_t>(arg1);
         const size_t msgs_per_thread = static_cast<size_t>(arg2);
         constexpr size_t kThreads = 3;
@@ -149,13 +171,7 @@ int main(int argc, char** argv) {
                         failed.store(true);
                         return;
                     }
-                    auto& slot = ledger->slots[s.value()];
-                    slot.producer_tag = ptag;
-                    slot.local_seq = i;
-                    slot.length = static_cast<uint32_t>(payload.size());
-                    slot.payload_crc = pcrc;
-                    slot.state.store(1U, std::memory_order_release);
-                    ledger->confirmed_count.fetch_add(1, std::memory_order_relaxed);
+                    record_ledger_confirmed(ledger, s.value(), ptag, i, payload.size(), pcrc);
                 }
             });
         }
@@ -164,7 +180,7 @@ int main(int argc, char** argv) {
     }
 
     if (role == "sacrificial_writer") {
-        // Writes nonstop (mixing append, reserve with forged ghost headers, and batch) until killed by SIGKILL!
+        // Writes nonstop (mixing append and reserve) until killed by SIGKILL!
         const uint32_t ptag = static_cast<uint32_t>(arg1);
         auto app = q.create_appender();
         if (!app) return 6;
@@ -188,15 +204,7 @@ int main(int argc, char** argv) {
                 s = app.value().append(ByteSpan(payload));
             }
             if (!s) return 8;
-            if (s.value() < SharedChaosLedger::kMaxSlots) {
-                auto& slot = ledger->slots[s.value()];
-                slot.producer_tag = ptag;
-                slot.local_seq = lseq;
-                slot.length = static_cast<uint32_t>(payload.size());
-                slot.payload_crc = pcrc;
-                slot.state.store(1U, std::memory_order_release);
-                ledger->confirmed_count.fetch_add(1, std::memory_order_relaxed);
-            }
+            record_ledger_confirmed(ledger, s.value(), ptag, lseq, payload.size(), pcrc);
             ++lseq;
         }
     }
@@ -226,6 +234,187 @@ int main(int argc, char** argv) {
                 count_since_ckpt = 0;
             }
         }
+    }
+
+    if (role == "ipc_fc_surviving_writer") {
+        // Single-appender process (active_appenders == 1) with <= 256 B payloads:
+        // guaranteed to exercise Level-2 SHM IPC-FC (ControlBlock::ipc_fc_slots + F_OFD_SETLK +
+        // 3-case EOWNERDEAD Claimed recovery + optional FsyncEveryRecord Group Commit)!
+        const uint32_t ptag = static_cast<uint32_t>(arg1);
+        const size_t msg_count = static_cast<size_t>(arg2);
+        auto app = q.create_appender();
+        if (!app) {
+            std::cerr << "ipc_fc_surviving_writer create_appender failed: "
+                      << app.status().to_string() << "\n";
+            return 20;
+        }
+        std::mt19937_64 rng(seed ^ (ptag * 2654435761ULL));
+        for (size_t i = 0; i < msg_count; ++i) {
+            // 32 + (0..224) = 32..256 B (strictly <= kIpcFcMaxInlineBytes = 256 B)
+            const size_t body_len = static_cast<size_t>(rng() % 225);
+            auto payload = build_self_verifying_chaos_payload(ptag, i, body_len, seed);
+            const uint32_t pcrc = detail::crc32c(payload.data(), payload.size());
+            auto s = app.value().append(ByteSpan(payload));
+            if (!s || s.value() >= SharedChaosLedger::kMaxSlots) {
+                std::cerr << "ipc_fc_surviving_writer append failed: "
+                          << s.status().to_string() << "\n";
+                return 21;
+            }
+            record_ledger_confirmed(ledger, s.value(), ptag, i, payload.size(), pcrc);
+        }
+        return 0;
+    }
+
+    if (role == "ipc_fc_sacrificial_writer") {
+        // Single-appender process hammering <= 256 B payloads via Level-2 IPC-FC until SIGKILLed!
+        const uint32_t ptag = static_cast<uint32_t>(arg1);
+        auto app = q.create_appender();
+        if (!app) return 22;
+        std::mt19937_64 rng(seed ^ (ptag * 40503ULL));
+        uint64_t lseq = 0;
+        while (true) {
+            const size_t body_len = static_cast<size_t>(rng() % 225);  // total 32..256 B
+            auto payload = build_self_verifying_chaos_payload(ptag, lseq, body_len, seed);
+            const uint32_t pcrc = detail::crc32c(payload.data(), payload.size());
+            ledger->sacrificial_progress.fetch_add(1, std::memory_order_relaxed);
+            auto s = app.value().append(ByteSpan(payload));
+            if (!s) return 23;
+            record_ledger_confirmed(ledger, s.value(), ptag, lseq, payload.size(), pcrc);
+            ++lseq;
+        }
+    }
+
+    if (role == "exclusive_sacrificial_writer") {
+        // Holds create_exclusive_appender(), writes across >= 1 segment roll, signals ready so
+        // parent & sibling prober verify cross-process SubscriptionBusy, then streams until SIGKILL!
+        const uint32_t ptag = static_cast<uint32_t>(arg1);
+        const uint64_t min_before_ready = arg2;  // e.g. 600 records (~90 KiB > 64 KiB segment!)
+        auto app = q.create_exclusive_appender();
+        if (!app) {
+            std::cerr << "exclusive_sacrificial_writer create_exclusive_appender failed: "
+                      << app.status().to_string() << "\n";
+            return 30;
+        }
+        std::mt19937_64 rng(seed ^ (ptag * 65537ULL));
+        uint64_t lseq = 0;
+
+        while (true) {
+            const size_t body_len = 80 + static_cast<size_t>(rng() % 96);  // 112..207 B
+            auto payload = build_self_verifying_chaos_payload(ptag, lseq, body_len, seed);
+            const uint32_t pcrc = detail::crc32c(payload.data(), payload.size());
+
+            Result<Sequence> s = Status::Error(ErrorCode::IoError);
+            if ((lseq % 11) == 0) {
+                auto rsv = app.value().reserve(payload.size());
+                if (!rsv) return 31;
+                std::memcpy(rsv.value().buffer().data(), payload.data(), payload.size());
+                ledger->sacrificial_progress.fetch_add(1, std::memory_order_relaxed);
+                s = rsv.value().commit();
+            }
+#if CHRONICLEPULSE_ENABLE_BATCH
+            else if ((lseq % 13) == 0) {
+                auto p2 = build_self_verifying_chaos_payload(ptag, lseq + 1, body_len, seed);
+                const uint32_t pcrc2 = detail::crc32c(p2.data(), p2.size());
+                ByteSpan items[2] = {ByteSpan(payload), ByteSpan(p2)};
+                ledger->sacrificial_progress.fetch_add(1, std::memory_order_relaxed);
+                auto br = app.value().append_batch(items);
+                if (!br.status.ok() || br.committed_count != 2) return 32;
+                record_ledger_confirmed(ledger, br.first_sequence, ptag, lseq, payload.size(), pcrc);
+                record_ledger_confirmed(ledger, br.first_sequence + 1, ptag, lseq + 1, p2.size(), pcrc2);
+                lseq += 2;
+                if (lseq >= min_before_ready &&
+                    ledger->exclusive_ready.load(std::memory_order_relaxed) == 0U) {
+                    ledger->exclusive_ready.store(1U, std::memory_order_release);
+                }
+                if (lseq >= min_before_ready) {
+                    std::this_thread::sleep_for(std::chrono::microseconds(25));
+                }
+                continue;
+            }
+#endif
+            else {
+                ledger->sacrificial_progress.fetch_add(1, std::memory_order_relaxed);
+                s = app.value().append(ByteSpan(payload));
+            }
+            if (!s) return 33;
+            record_ledger_confirmed(ledger, s.value(), ptag, lseq, payload.size(), pcrc);
+            ++lseq;
+
+            if (lseq >= min_before_ready &&
+                ledger->exclusive_ready.load(std::memory_order_relaxed) == 0U) {
+                ledger->exclusive_ready.store(1U, std::memory_order_release);
+            }
+            if (lseq >= min_before_ready) {
+                std::this_thread::sleep_for(std::chrono::microseconds(25));
+            }
+        }
+    }
+
+    if (role == "exclusive_conflict_prober") {
+        // Must observe SubscriptionBusy on BOTH create_exclusive_appender() and create_appender()
+        // while sibling holds the exclusive writer flock!
+        auto r_excl = q.create_exclusive_appender();
+        if (r_excl.ok() || r_excl.error_code() != ErrorCode::SubscriptionBusy) {
+            std::cerr << "expected SubscriptionBusy on create_exclusive_appender, got: "
+                      << r_excl.status().to_string() << "\n";
+            return 40;
+        }
+        auto r_norm = q.create_appender();
+        if (r_norm.ok() || r_norm.error_code() != ErrorCode::SubscriptionBusy) {
+            std::cerr << "expected SubscriptionBusy on create_appender, got: "
+                      << r_norm.status().to_string() << "\n";
+            return 41;
+        }
+        return 0;
+    }
+
+    if (role == "exclusive_recovery_writer") {
+        // Fresh process launched immediately after SIGKILL of exclusive_sacrificial_writer:
+        // 1) Recovers crashed exclusive_writer_active via regular create_appender() + appends
+        // 2) Releases regular appender, acquires fresh create_exclusive_appender() + appends!
+        const uint32_t base_tag = static_cast<uint32_t>(arg1);
+        const size_t count = static_cast<size_t>(arg2);
+
+        {
+            auto norm = q.create_appender();
+            if (!norm) {
+                std::cerr << "exclusive_recovery_writer create_appender failed: "
+                          << norm.status().to_string() << "\n";
+                return 50;
+            }
+            for (size_t i = 0; i < count; ++i) {
+                auto payload = build_self_verifying_chaos_payload(base_tag, i, 64, seed);
+                const uint32_t pcrc = detail::crc32c(payload.data(), payload.size());
+                auto s = norm.value().append(ByteSpan(payload));
+                if (!s) {
+                    std::cerr << "exclusive_recovery_writer normal append failed: "
+                              << s.status().to_string() << "\n";
+                    return 51;
+                }
+                record_ledger_confirmed(ledger, s.value(), base_tag, i, payload.size(), pcrc);
+            }
+        }
+
+        {
+            auto excl = q.create_exclusive_appender();
+            if (!excl) {
+                std::cerr << "exclusive_recovery_writer create_exclusive_appender failed: "
+                          << excl.status().to_string() << "\n";
+                return 52;
+            }
+            for (size_t i = 0; i < count; ++i) {
+                auto payload = build_self_verifying_chaos_payload(base_tag + 1U, i, 96, seed);
+                const uint32_t pcrc = detail::crc32c(payload.data(), payload.size());
+                auto s = excl.value().append(ByteSpan(payload));
+                if (!s) {
+                    std::cerr << "exclusive_recovery_writer exclusive append failed: "
+                              << s.status().to_string() << "\n";
+                    return 53;
+                }
+                record_ledger_confirmed(ledger, s.value(), base_tag + 1U, i, payload.size(), pcrc);
+            }
+        }
+        return 0;
     }
 
     return 1;
