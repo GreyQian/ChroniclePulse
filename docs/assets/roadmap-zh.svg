@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 304" width="1200" height="304" role="img" aria-label="ChroniclePulse Roadmap">
+  <rect x="1" y="1" width="1198" height="302" rx="16" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <rect x="1" y="1" width="1198" height="62" rx="16" fill="#F8FAFC"/>
+  <rect x="1" y="46" width="1198" height="17" fill="#F8FAFC"/>
+  <line x1="1" y1="63" x2="1199" y2="63" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="32" y="39" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="19" font-weight="700" fill="#0F172A">开发进度与里程碑路线图（第一阶段 M0–M7 已全部完成）</text>
+
+  <!-- Phase bracket pills -->
+  <rect x="38" y="80" width="972" height="24" rx="12" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1"/>
+  <text x="524" y="96" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11.5" font-weight="700" fill="#0F766E">第一阶段 · 通用队列核心 (8 / 8 已交付)</text>
+
+  <rect x="1022" y="80" width="154" height="24" rx="12" fill="#FFFBEB" stroke="#FDE68A" stroke-width="1"/>
+  <text x="1099" y="96" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11" font-weight="700" fill="#B45309">第二阶段 · 生产对照</text>
+
+  <!-- Timeline nodes -->
+    <line x1="78.0" y1="146" x2="991.5" y2="146" stroke="#0D9488" stroke-width="4" stroke-linecap="round"/>  <line x1="991.5" y1="146" x2="1122.0" y2="146" stroke="#CBD5E1" stroke-width="3" stroke-dasharray="6,5"/>
+  <g transform="translate(78.0, 146)">
+    <circle cx="0" cy="0" r="20" fill="#0D9488" stroke="#0F766E" stroke-width="2.5"/>
+    <text x="0" y="5" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">M0</text>
+    <circle cx="15" cy="-15" r="8" fill="#22C55E" stroke="#FFFFFF" stroke-width="1.5"/>
+    <text x="15" y="-11.5" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10" font-weight="700" fill="#FFFFFF">✓</text>
+    <text x="0" y="40" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="12.5" font-weight="700" fill="#0F172A">规格冻结</text>
+    <text x="0" y="57" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="10.5" fill="#64748B">v1 契约与手算样例</text>
+  </g>
+  <g transform="translate(208.5, 146)">
+    <circle cx="0" cy="0" r="20" fill="#0D9488" stroke="#0F766E" stroke-width="2.5"/>
+    <text x="0" y="5" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">M1</text>
+    <circle cx="15" cy="-15" r="8" fill="#22C55E" stroke="#FFFFFF" stroke-width="1.5"/>
+    <text x="15" y="-11.5" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10" font-weight="700" fill="#FFFFFF">✓</text>
+    <text x="0" y="40" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="12.5" font-weight="700" fill="#0F172A">平台验证</text>
+    <text x="0" y="57" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="10.5" fill="#64748B">CMake/F01/IPC 探针</text>
+  </g>
+  <g transform="translate(339.0, 146)">
+    <circle cx="0" cy="0" r="20" fill="#0D9488" stroke="#0F766E" stroke-width="2.5"/>
+    <text x="0" y="5" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">M2</text>
+    <circle cx="15" cy="-15" r="8" fill="#22C55E" stroke="#FFFFFF" stroke-width="1.5"/>
+    <text x="15" y="-11.5" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10" font-weight="700" fill="#FFFFFF">✓</text>
+    <text x="0" y="40" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="12.5" font-weight="700" fill="#0F172A">最小日志</text>
+    <text x="0" y="57" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="10.5" fill="#64748B">单段原子提交/F02</text>
+  </g>
+  <g transform="translate(469.5, 146)">
+    <circle cx="0" cy="0" r="20" fill="#0D9488" stroke="#0F766E" stroke-width="2.5"/>
+    <text x="0" y="5" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">M3</text>
+    <circle cx="15" cy="-15" r="8" fill="#22C55E" stroke="#FFFFFF" stroke-width="1.5"/>
+    <text x="15" y="-11.5" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10" font-weight="700" fill="#FFFFFF">✓</text>
+    <text x="0" y="40" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="12.5" font-weight="700" fill="#0F172A">切段索引</text>
+    <text x="0" y="57" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="10.5" fill="#64748B">自动切段/索引/X03</text>
+  </g>
+  <g transform="translate(600.0, 146)">
+    <circle cx="0" cy="0" r="20" fill="#0D9488" stroke="#0F766E" stroke-width="2.5"/>
+    <text x="0" y="5" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">M4</text>
+    <circle cx="15" cy="-15" r="8" fill="#22C55E" stroke="#FFFFFF" stroke-width="1.5"/>
+    <text x="15" y="-11.5" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10" font-weight="700" fill="#FFFFFF">✓</text>
+    <text x="0" y="40" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="12.5" font-weight="700" fill="#0F172A">MPMC/IPC</text>
+    <text x="0" y="57" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="10.5" fill="#64748B">多写多读/X01 崩溃</text>
+  </g>
+  <g transform="translate(730.5, 146)">
+    <circle cx="0" cy="0" r="20" fill="#0D9488" stroke="#0F766E" stroke-width="2.5"/>
+    <text x="0" y="5" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">M5</text>
+    <circle cx="15" cy="-15" r="8" fill="#22C55E" stroke="#FFFFFF" stroke-width="1.5"/>
+    <text x="15" y="-11.5" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10" font-weight="700" fill="#FFFFFF">✓</text>
+    <text x="0" y="40" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="12.5" font-weight="700" fill="#0F172A">命名续读</text>
+    <text x="0" y="57" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="10.5" fill="#64748B">独占锁/原子检查点</text>
+  </g>
+  <g transform="translate(861.0, 146)">
+    <circle cx="0" cy="0" r="20" fill="#0D9488" stroke="#0F766E" stroke-width="2.5"/>
+    <text x="0" y="5" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">M6</text>
+    <circle cx="15" cy="-15" r="8" fill="#22C55E" stroke="#FFFFFF" stroke-width="1.5"/>
+    <text x="15" y="-11.5" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10" font-weight="700" fill="#FFFFFF">✓</text>
+    <text x="0" y="40" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="12.5" font-weight="700" fill="#0F172A">基线压测</text>
+    <text x="0" y="57" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="10.5" fill="#64748B">P01 基线/零泄漏</text>
+  </g>
+  <g transform="translate(991.5, 146)">
+    <circle cx="0" cy="0" r="20" fill="#0D9488" stroke="#0F766E" stroke-width="2.5"/>
+    <text x="0" y="5" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">M7</text>
+    <circle cx="15" cy="-15" r="8" fill="#22C55E" stroke="#FFFFFF" stroke-width="1.5"/>
+    <text x="15" y="-11.5" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10" font-weight="700" fill="#FFFFFF">✓</text>
+    <text x="0" y="40" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="12.5" font-weight="700" fill="#0F172A">低延迟优化</text>
+    <text x="0" y="57" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="10.5" fill="#64748B">P02 对照/F05/验收</text>
+  </g>
+  <g transform="translate(1122.0, 146)">
+    <circle cx="0" cy="0" r="20" fill="#FFFFFF" stroke="#F59E0B" stroke-width="2.5"/>
+    <text x="0" y="5" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="13" font-weight="700" fill="#B45309">M8</text>
+    <circle cx="15" cy="-15" r="8" fill="#FEF3C7" stroke="#FFFFFF" stroke-width="1.5"/>
+    <text x="15" y="-11.5" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10" font-weight="700" fill="#D97706">⋯</text>
+    <text x="0" y="40" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="12.5" font-weight="700" fill="#92400E">行情对照</text>
+    <text x="0" y="57" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="10.5" fill="#64748B">Auto Signal 对比</text>
+  </g>
+
+  <!-- Acceptance Verdict Bar -->
+  
+  <g transform="translate(28, 238)">
+    <rect x="0" y="0" width="372" height="44" rx="9" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.2"/>
+    <text x="14" y="26" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11.5" font-weight="700" fill="#1E293B">必需语义验收（F01–F05 / C01–C03 / X01–X03）</text>
+    <rect x="296" y="11" width="64" height="22" rx="11" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1"/>
+    <text x="328" y="26" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11" font-weight="700" fill="#047857">通过</text>
+  </g>
+  <g transform="translate(414, 238)">
+    <rect x="0" y="0" width="372" height="44" rx="9" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.2"/>
+    <text x="14" y="26" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11.5" font-weight="700" fill="#1E293B">性能与资源测量有效性（P01–P02）</text>
+    <rect x="296" y="11" width="64" height="22" rx="11" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1"/>
+    <text x="328" y="26" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11" font-weight="700" fill="#047857">通过</text>
+  </g>
+  <g transform="translate(800, 238)">
+    <rect x="0" y="0" width="372" height="44" rx="9" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.2"/>
+    <text x="14" y="26" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11.5" font-weight="700" fill="#1E293B">生产预算签收（B01–B02 · 依赖 M8 输入）</text>
+    <rect x="296" y="11" width="64" height="22" rx="11" fill="#FFFBEB" stroke="#FDE68A" stroke-width="1"/>
+    <text x="328" y="26" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Liberation Sans', sans-serif" font-size="11" font-weight="700" fill="#B45309">待验证</text>
+  </g>
+</svg>

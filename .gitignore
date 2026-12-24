@@ -1,0 +1,25 @@
+# Build directories
+build/
+build-*/
+cmake-build-*/
+out/
+
+# IDE and local config
+.vscode/
+.idea/
+.cache/
+compile_commands.json
+
+# Test and benchmark runtime artifacts
+/tmp/
+*.cpq
+*.idx
+*.ckpt
+*.shm
+*.tmp
+*.lock
+*.raw
+*.prof
+perf.data*
+vgcore.*
+core.*
