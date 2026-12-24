@@ -1,112 +1,181 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 304" width="1200" height="304" role="img" aria-label="ChroniclePulse Roadmap">
-  <rect x="1" y="1" width="1198" height="302" rx="16" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 330" width="1240" height="330" role="img" aria-label="ChroniclePulse Project Milestone and Verification Roadmap">
+  <defs>
+    <clipPath id="roadClip">
+      <rect x="1" y="1" width="1238" height="328" rx="15"/>
+    </clipPath>
+  </defs>
+
+  <!-- Pure paper-white frame -->
+  <rect x="1" y="1" width="1238" height="328" rx="15" fill="#FFFFFF"/>
+
+  <!-- Top academic pastel accent stripe -->
+  <g clip-path="url(#roadClip)">
+    <rect x="0" y="0" width="347" height="5" fill="#3B77B6"/>
+    <rect x="347" y="0" width="347" height="5" fill="#4A8B3C"/>
+    <rect x="694" y="0" width="273" height="5" fill="#C98A3A"/>
+    <rect x="967" y="0" width="273" height="5" fill="#D46A43"/>
+  </g>
+
+  <!-- Crisp outer border stroke on top -->
+  <rect x="1" y="1" width="1238" height="328" rx="15" fill="none" stroke="#CBD5E1" stroke-width="1.5"/>
 
   <!-- Header -->
-  <rect x="1" y="1" width="1198" height="62" rx="16" fill="#F8FAFC"/>
-  <rect x="1" y="46" width="1198" height="17" fill="#F8FAFC"/>
-  <line x1="1" y1="63" x2="1199" y2="63" stroke="#E2E8F0" stroke-width="1"/>
-  <text x="32" y="39" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="19" font-weight="700" fill="#0F172A">Project Progress &amp; Milestone Roadmap (Phase 1 M0–M7 Complete)</text>
+  <text x="28.0" y="38.0" font-family="&#x27;Georgia&#x27;, &#x27;Liberation Serif&#x27;, &#x27;DejaVu Serif&#x27;, serif" font-size="17.2" font-weight="700" fill="#0F172A">Project Milestones &amp; Verification Roadmap (M0–M7 + P03 + P04 Integrated)</text>
+  <g transform="translate(1032, 18)">
+    <rect x="0" y="0" width="182" height="25" rx="12.5" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.3"/>
+    <circle cx="14" cy="12.5" r="4.5" fill="#4A8B3C"/>
+    <path d="M 11.8 12.6 L 13.3 14.1 L 16.3 11.0" fill="none" stroke="#FFFFFF" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="26.0" y="16.5" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.3" font-weight="700" fill="#2B6B20">10 / 11 MILESTONES DONE</text>
+  </g>
+  <line x1="26" y1="56" x2="1214" y2="56" stroke="#E2E8F0" stroke-width="1.2"/>
 
-  <!-- Phase bracket pills -->
-  <rect x="38" y="80" width="972" height="24" rx="12" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1"/>
-  <text x="524" y="96" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="11.5" font-weight="700" fill="#0F766E">PHASE 1 · CORE QUEUE (8 / 8 DELIVERED)</text>
-
-  <rect x="1022" y="80" width="154" height="24" rx="12" fill="#FFFBEB" stroke="#FDE68A" stroke-width="1"/>
-  <text x="1099" y="96" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="11" font-weight="700" fill="#B45309">PHASE 2 · BENCHMARK</text>
-
-  <!-- Timeline nodes -->
-    <line x1="78.0" y1="146" x2="991.5" y2="146" stroke="#0D9488" stroke-width="4" stroke-linecap="round"/>  <line x1="991.5" y1="146" x2="1122.0" y2="146" stroke="#CBD5E1" stroke-width="3" stroke-dasharray="6,5"/>
-  <g transform="translate(78.0, 146)">
-    <circle cx="0" cy="0" r="20" fill="#0D9488" stroke="#0F766E" stroke-width="2.5"/>
-    <text x="0" y="5" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">M0</text>
-    <circle cx="15" cy="-15" r="8" fill="#22C55E" stroke="#FFFFFF" stroke-width="1.5"/>
-    <text x="15" y="-11.5" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10" font-weight="700" fill="#FFFFFF">✓</text>
-    <text x="0" y="40" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="12.5" font-weight="700" fill="#0F172A">Spec Freeze</text>
-    <text x="0" y="57" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.5" fill="#64748B">v1 binary &amp; proofs</text>
+  <!-- 3 Academic Phase Brackets -->
+  <g>
+    <rect x="26" y="72" width="789" height="26" rx="13" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.4"/>
+    <text x="420.5" y="89.2" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="11.0" font-weight="700" fill="#2B6B20" text-anchor="middle">Phase 1 · Persistent Core Queue (M0–M7 · 8/8 Complete)</text>
   </g>
-  <g transform="translate(208.5, 146)">
-    <circle cx="0" cy="0" r="20" fill="#0D9488" stroke="#0F766E" stroke-width="2.5"/>
-    <text x="0" y="5" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">M1</text>
-    <circle cx="15" cy="-15" r="8" fill="#22C55E" stroke="#FFFFFF" stroke-width="1.5"/>
-    <text x="15" y="-11.5" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10" font-weight="700" fill="#FFFFFF">✓</text>
-    <text x="0" y="40" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="12.5" font-weight="700" fill="#0F172A">Linux F01</text>
-    <text x="0" y="57" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.5" fill="#64748B">CMake &amp; IPC probe</text>
+  <g>
+    <rect x="830" y="72" width="254" height="26" rx="13" fill="#EAF3FC" stroke="#3B77B6" stroke-width="1.4"/>
+    <text x="957.0" y="89.2" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="11.0" font-weight="700" fill="#1C548E" text-anchor="middle">P03–P04 Ultra-Perf &amp; V01–V04</text>
   </g>
-  <g transform="translate(339.0, 146)">
-    <circle cx="0" cy="0" r="20" fill="#0D9488" stroke="#0F766E" stroke-width="2.5"/>
-    <text x="0" y="5" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">M2</text>
-    <circle cx="15" cy="-15" r="8" fill="#22C55E" stroke="#FFFFFF" stroke-width="1.5"/>
-    <text x="15" y="-11.5" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10" font-weight="700" fill="#FFFFFF">✓</text>
-    <text x="0" y="40" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="12.5" font-weight="700" fill="#0F172A">Minimal Log</text>
-    <text x="0" y="57" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.5" fill="#64748B">Atomic commit/F02</text>
-  </g>
-  <g transform="translate(469.5, 146)">
-    <circle cx="0" cy="0" r="20" fill="#0D9488" stroke="#0F766E" stroke-width="2.5"/>
-    <text x="0" y="5" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">M3</text>
-    <circle cx="15" cy="-15" r="8" fill="#22C55E" stroke="#FFFFFF" stroke-width="1.5"/>
-    <text x="15" y="-11.5" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10" font-weight="700" fill="#FFFFFF">✓</text>
-    <text x="0" y="40" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="12.5" font-weight="700" fill="#0F172A">Roll &amp; Index</text>
-    <text x="0" y="57" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.5" fill="#64748B">Segments &amp; X03</text>
-  </g>
-  <g transform="translate(600.0, 146)">
-    <circle cx="0" cy="0" r="20" fill="#0D9488" stroke="#0F766E" stroke-width="2.5"/>
-    <text x="0" y="5" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">M4</text>
-    <circle cx="15" cy="-15" r="8" fill="#22C55E" stroke="#FFFFFF" stroke-width="1.5"/>
-    <text x="15" y="-11.5" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10" font-weight="700" fill="#FFFFFF">✓</text>
-    <text x="0" y="40" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="12.5" font-weight="700" fill="#0F172A">MPMC &amp; IPC</text>
-    <text x="0" y="57" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.5" fill="#64748B">Multi-proc &amp; X01</text>
-  </g>
-  <g transform="translate(730.5, 146)">
-    <circle cx="0" cy="0" r="20" fill="#0D9488" stroke="#0F766E" stroke-width="2.5"/>
-    <text x="0" y="5" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">M5</text>
-    <circle cx="15" cy="-15" r="8" fill="#22C55E" stroke="#FFFFFF" stroke-width="1.5"/>
-    <text x="15" y="-11.5" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10" font-weight="700" fill="#FFFFFF">✓</text>
-    <text x="0" y="40" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="12.5" font-weight="700" fill="#0F172A">Named Sub</text>
-    <text x="0" y="57" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.5" fill="#64748B">Checkpoints &amp; X02</text>
-  </g>
-  <g transform="translate(861.0, 146)">
-    <circle cx="0" cy="0" r="20" fill="#0D9488" stroke="#0F766E" stroke-width="2.5"/>
-    <text x="0" y="5" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">M6</text>
-    <circle cx="15" cy="-15" r="8" fill="#22C55E" stroke="#FFFFFF" stroke-width="1.5"/>
-    <text x="15" y="-11.5" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10" font-weight="700" fill="#FFFFFF">✓</text>
-    <text x="0" y="40" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="12.5" font-weight="700" fill="#0F172A">P01 Baseline</text>
-    <text x="0" y="57" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.5" fill="#64748B">Stress &amp; Valgrind</text>
-  </g>
-  <g transform="translate(991.5, 146)">
-    <circle cx="0" cy="0" r="20" fill="#0D9488" stroke="#0F766E" stroke-width="2.5"/>
-    <text x="0" y="5" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">M7</text>
-    <circle cx="15" cy="-15" r="8" fill="#22C55E" stroke="#FFFFFF" stroke-width="1.5"/>
-    <text x="15" y="-11.5" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10" font-weight="700" fill="#FFFFFF">✓</text>
-    <text x="0" y="40" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="12.5" font-weight="700" fill="#0F172A">P02 Tuning</text>
-    <text x="0" y="57" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.5" fill="#64748B">Preheater &amp; Report</text>
-  </g>
-  <g transform="translate(1122.0, 146)">
-    <circle cx="0" cy="0" r="20" fill="#FFFFFF" stroke="#F59E0B" stroke-width="2.5"/>
-    <text x="0" y="5" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="13" font-weight="700" fill="#B45309">M8</text>
-    <circle cx="15" cy="-15" r="8" fill="#FEF3C7" stroke="#FFFFFF" stroke-width="1.5"/>
-    <text x="15" y="-11.5" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10" font-weight="700" fill="#D97706">⋯</text>
-    <text x="0" y="40" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="12.5" font-weight="700" fill="#92400E">Auto Signal</text>
-    <text x="0" y="57" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.5" fill="#64748B">Phase 2 Comparison</text>
+  <g>
+    <rect x="1098" y="72" width="116" height="26" rx="13" fill="#FDF5E6" stroke="#C98A3A" stroke-width="1.4"/>
+    <text x="1156.0" y="89.2" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="11.0" font-weight="700" fill="#8E4A10" text-anchor="middle">Phase 2 · M8</text>
   </g>
 
-  <!-- Acceptance Verdict Bar -->
-  
-  <g transform="translate(28, 238)">
-    <rect x="0" y="0" width="372" height="44" rx="9" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.2"/>
-    <text x="14" y="26" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="11.5" font-weight="700" fill="#1E293B">Core Semantics (F01–F05 / C01–C03 / X01–X03)</text>
-    <rect x="296" y="11" width="64" height="22" rx="11" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1"/>
-    <text x="328" y="26" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="11" font-weight="700" fill="#047857">PASS</text>
+  <!-- Timeline Tracks -->
+  <line x1="66" y1="152" x2="773" y2="152" stroke="#4A8B3C" stroke-width="3.4" stroke-linecap="round"/>
+  <line x1="773" y1="152" x2="1018" y2="152" stroke="#3B77B6" stroke-width="3.4" stroke-linecap="round"/>
+  <line x1="1018" y1="152" x2="1156" y2="152" stroke="#C98A3A" stroke-width="2.8" stroke-dasharray="6,5"/>
+
+  <!-- 11 Milestone Nodes -->
+  <g transform="translate(66, 152)">
+    <circle cx="0" cy="0" r="19" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="2.2"/>
+    <text x="0.0" y="4.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="12.4" font-weight="700" fill="#2B6B20" text-anchor="middle">M0</text>
+    <circle cx="14.5" cy="-14.5" r="7.5" fill="#4A8B3C" stroke="#FFFFFF" stroke-width="1.6"/>
+    <path d="M 11.4 -14.4 L 13.5 -12.3 L 17.8 -16.8" fill="none" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="0.0" y="39.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="11.3" font-weight="700" fill="#0F172A" text-anchor="middle">Spec Freeze</text>
+    <text x="0.0" y="55.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">v1 Binary &amp; Proofs</text>
   </g>
-  <g transform="translate(414, 238)">
-    <rect x="0" y="0" width="372" height="44" rx="9" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.2"/>
-    <text x="14" y="26" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="11.5" font-weight="700" fill="#1E293B">Benchmark &amp; Resource Validity (P01–P02)</text>
-    <rect x="296" y="11" width="64" height="22" rx="11" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1"/>
-    <text x="328" y="26" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="11" font-weight="700" fill="#047857">PASS</text>
+  <g transform="translate(167, 152)">
+    <circle cx="0" cy="0" r="19" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="2.2"/>
+    <text x="0.0" y="4.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="12.4" font-weight="700" fill="#2B6B20" text-anchor="middle">M1</text>
+    <circle cx="14.5" cy="-14.5" r="7.5" fill="#4A8B3C" stroke="#FFFFFF" stroke-width="1.6"/>
+    <path d="M 11.4 -14.4 L 13.5 -12.3 L 17.8 -16.8" fill="none" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="0.0" y="39.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="11.3" font-weight="700" fill="#0F172A" text-anchor="middle">Linux F01</text>
+    <text x="0.0" y="55.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">CMake &amp; Probe</text>
   </g>
-  <g transform="translate(800, 238)">
-    <rect x="0" y="0" width="372" height="44" rx="9" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.2"/>
-    <text x="14" y="26" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="11.5" font-weight="700" fill="#1E293B">Production SLA Budget (B01–B02 · M8 Input)</text>
-    <rect x="296" y="11" width="64" height="22" rx="11" fill="#FFFBEB" stroke="#FDE68A" stroke-width="1"/>
-    <text x="328" y="26" text-anchor="middle" font-family="'Microsoft Sans Serif', 'MS Sans Serif', 'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="11" font-weight="700" fill="#B45309">PENDING</text>
+  <g transform="translate(268, 152)">
+    <circle cx="0" cy="0" r="19" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="2.2"/>
+    <text x="0.0" y="4.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="12.4" font-weight="700" fill="#2B6B20" text-anchor="middle">M2</text>
+    <circle cx="14.5" cy="-14.5" r="7.5" fill="#4A8B3C" stroke="#FFFFFF" stroke-width="1.6"/>
+    <path d="M 11.4 -14.4 L 13.5 -12.3 L 17.8 -16.8" fill="none" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="0.0" y="39.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="11.3" font-weight="700" fill="#0F172A" text-anchor="middle">Minimal Log</text>
+    <text x="0.0" y="55.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">Atomic / F02</text>
+  </g>
+  <g transform="translate(369, 152)">
+    <circle cx="0" cy="0" r="19" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="2.2"/>
+    <text x="0.0" y="4.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="12.4" font-weight="700" fill="#2B6B20" text-anchor="middle">M3</text>
+    <circle cx="14.5" cy="-14.5" r="7.5" fill="#4A8B3C" stroke="#FFFFFF" stroke-width="1.6"/>
+    <path d="M 11.4 -14.4 L 13.5 -12.3 L 17.8 -16.8" fill="none" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="0.0" y="39.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="11.3" font-weight="700" fill="#0F172A" text-anchor="middle">Roll &amp; Index</text>
+    <text x="0.0" y="55.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">Segments / X03</text>
+  </g>
+  <g transform="translate(470, 152)">
+    <circle cx="0" cy="0" r="19" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="2.2"/>
+    <text x="0.0" y="4.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="12.4" font-weight="700" fill="#2B6B20" text-anchor="middle">M4</text>
+    <circle cx="14.5" cy="-14.5" r="7.5" fill="#4A8B3C" stroke="#FFFFFF" stroke-width="1.6"/>
+    <path d="M 11.4 -14.4 L 13.5 -12.3 L 17.8 -16.8" fill="none" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="0.0" y="39.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="11.3" font-weight="700" fill="#0F172A" text-anchor="middle">MPMC &amp; IPC</text>
+    <text x="0.0" y="55.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">Multi-Proc / X01</text>
+  </g>
+  <g transform="translate(571, 152)">
+    <circle cx="0" cy="0" r="19" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="2.2"/>
+    <text x="0.0" y="4.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="12.4" font-weight="700" fill="#2B6B20" text-anchor="middle">M5</text>
+    <circle cx="14.5" cy="-14.5" r="7.5" fill="#4A8B3C" stroke="#FFFFFF" stroke-width="1.6"/>
+    <path d="M 11.4 -14.4 L 13.5 -12.3 L 17.8 -16.8" fill="none" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="0.0" y="39.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="11.3" font-weight="700" fill="#0F172A" text-anchor="middle">Named Sub</text>
+    <text x="0.0" y="55.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">Checkpoint / X02</text>
+  </g>
+  <g transform="translate(672, 152)">
+    <circle cx="0" cy="0" r="19" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="2.2"/>
+    <text x="0.0" y="4.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="12.4" font-weight="700" fill="#2B6B20" text-anchor="middle">M6</text>
+    <circle cx="14.5" cy="-14.5" r="7.5" fill="#4A8B3C" stroke="#FFFFFF" stroke-width="1.6"/>
+    <path d="M 11.4 -14.4 L 13.5 -12.3 L 17.8 -16.8" fill="none" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="0.0" y="39.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="11.3" font-weight="700" fill="#0F172A" text-anchor="middle">P01 Baseline</text>
+    <text x="0.0" y="55.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">Stress &amp; Valgrind</text>
+  </g>
+  <g transform="translate(773, 152)">
+    <circle cx="0" cy="0" r="19" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="2.2"/>
+    <text x="0.0" y="4.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="12.4" font-weight="700" fill="#2B6B20" text-anchor="middle">M7</text>
+    <circle cx="14.5" cy="-14.5" r="7.5" fill="#4A8B3C" stroke="#FFFFFF" stroke-width="1.6"/>
+    <path d="M 11.4 -14.4 L 13.5 -12.3 L 17.8 -16.8" fill="none" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="0.0" y="39.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="11.3" font-weight="700" fill="#0F172A" text-anchor="middle">P02 Tuning</text>
+    <text x="0.0" y="55.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">Preheater / F05</text>
+  </g>
+  <g transform="translate(902, 152)">
+    <circle cx="0" cy="0" r="20" fill="#EAF3FC" stroke="#3B77B6" stroke-width="2.2"/>
+    <text x="0.0" y="4.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="12.4" font-weight="700" fill="#1C548E" text-anchor="middle">P03</text>
+    <circle cx="15.5" cy="-15.5" r="7.8" fill="#3B77B6" stroke="#FFFFFF" stroke-width="1.6"/>
+    <path d="M 12.4 -15.4 L 14.5 -13.3 L 18.8 -17.8" fill="none" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="0.0" y="39.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="11.3" font-weight="700" fill="#0F172A" text-anchor="middle">P03 Micro-Arch</text>
+    <text x="0.0" y="55.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">FC &amp; WAITPKG</text>
+  </g>
+  <g transform="translate(1018, 152)">
+    <circle cx="0" cy="0" r="24.5" fill="none" stroke="#4A8B3C" stroke-width="1.4" stroke-dasharray="3.5,2.5"/>
+    <circle cx="0" cy="0" r="20" fill="#EAF3FC" stroke="#3B77B6" stroke-width="2.2"/>
+    <text x="0.0" y="4.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="12.4" font-weight="700" fill="#1C548E" text-anchor="middle">P04</text>
+    <circle cx="15.5" cy="-15.5" r="7.8" fill="#3B77B6" stroke="#FFFFFF" stroke-width="1.6"/>
+    <path d="M 12.4 -15.4 L 14.5 -13.3 L 18.8 -17.8" fill="none" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="0.0" y="39.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="11.3" font-weight="700" fill="#1C548E" text-anchor="middle">P04 Ultra-Perf</text>
+    <text x="0.0" y="55.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">VPCLMUL / IPC-FC</text>
+  </g>
+  <g transform="translate(1156, 152)">
+    <circle cx="0" cy="0" r="19" fill="#FDF5E6" stroke="#C98A3A" stroke-width="2.2" stroke-dasharray="4.5,2.5"/>
+    <text x="0.0" y="4.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="12.4" font-weight="700" fill="#8E4A10" text-anchor="middle">M8</text>
+    <circle cx="14.5" cy="-14.5" r="7.5" fill="#C98A3A" stroke="#FFFFFF" stroke-width="1.6"/>
+    <circle cx="11.8" cy="-14.5" r="1.2" fill="#FFFFFF"/>
+    <circle cx="14.5" cy="-14.5" r="1.2" fill="#FFFFFF"/>
+    <circle cx="17.2" cy="-14.5" r="1.2" fill="#FFFFFF"/>
+    <text x="0.0" y="39.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="11.3" font-weight="700" fill="#8E4A10" text-anchor="middle">Auto Signal</text>
+    <text x="0.0" y="55.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">Phase 2 Bench</text>
+  </g>
+
+  <!-- Subtle Divider Before Verdict Bar -->
+  <line x1="26" y1="227" x2="1214" y2="227" stroke="#E2E8F0" stroke-width="1.0" stroke-dasharray="4,4"/>
+
+  <!-- 3 Bottom Verdict Cards -->
+  <g transform="translate(26, 244)">
+    <rect x="0" y="0" width="384" height="62" rx="10" fill="#F6FBF4" stroke="#4A8B3C" stroke-width="1.6"/>
+    <g transform="translate(23, 21)">
+      <path d="M 0 -9 L 7.5 -6 V 0.5 C 7.5 5 4 8 0 9.4 C -4 8 -7.5 5 -7.5 0.5 V -6 Z" fill="#FFFFFF" stroke="#4A8B3C" stroke-width="1.5" stroke-linejoin="round"/>
+      <path d="M -3.2 0.4 L -0.8 2.8 L 3.6 -2.2" fill="none" stroke="#4A8B3C" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <text x="42.0" y="25.5" font-family="&#x27;Georgia&#x27;, &#x27;Liberation Serif&#x27;, &#x27;DejaVu Serif&#x27;, serif" font-size="12.4" font-weight="700" fill="#0F172A">Core Semantics</text>
+    <rect x="306" y="10" width="66" height="21" rx="10.5" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.2"/>
+    <text x="339.0" y="24.2" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.4" font-weight="700" fill="#2B6B20" text-anchor="middle">PASS</text>
+    <text x="16.0" y="48.5" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.3" font-weight="500" fill="#475569">F01–F05 / C01–C03 / X01–X03 · Crash Recovery &amp; F05</text>
+  </g>
+  <g transform="translate(428, 244)">
+    <rect x="0" y="0" width="384" height="62" rx="10" fill="#F5FAFF" stroke="#3B77B6" stroke-width="1.6"/>
+    <g transform="translate(23, 21)">
+      <rect x="-8" y="-8" width="16" height="16" rx="3.5" fill="#FFFFFF" stroke="#3B77B6" stroke-width="1.5"/>
+      <path d="M -4.2 2.5 L -1.5 -1.5 L 1.2 1.2 L 4.5 -3.5" fill="none" stroke="#3B77B6" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <text x="42.0" y="25.5" font-family="&#x27;Georgia&#x27;, &#x27;Liberation Serif&#x27;, &#x27;DejaVu Serif&#x27;, serif" font-size="12.4" font-weight="700" fill="#0F172A">Perf &amp; Formal CI</text>
+    <rect x="306" y="10" width="66" height="21" rx="10.5" fill="#EAF3FC" stroke="#3B77B6" stroke-width="1.2"/>
+    <text x="339.0" y="24.2" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.4" font-weight="700" fill="#1C548E" text-anchor="middle">PASS</text>
+    <text x="16.0" y="48.5" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.3" font-weight="500" fill="#475569">P01–P04 &amp; V01–V04 · 6-Matrix 84/84 · 816k Asserts</text>
+  </g>
+  <g transform="translate(830, 244)">
+    <rect x="0" y="0" width="384" height="62" rx="10" fill="#FFFCF5" stroke="#C98A3A" stroke-width="1.6"/>
+    <g transform="translate(23, 21)">
+      <circle cx="0" cy="0" r="8.5" fill="#FFFFFF" stroke="#C98A3A" stroke-width="1.5"/>
+      <path d="M 0 -4.8 V 0.2 L 3.6 2.2" fill="none" stroke="#C98A3A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <text x="42.0" y="25.5" font-family="&#x27;Georgia&#x27;, &#x27;Liberation Serif&#x27;, &#x27;DejaVu Serif&#x27;, serif" font-size="12.4" font-weight="700" fill="#0F172A">Production SLA Budget</text>
+    <rect x="294" y="10" width="78" height="21" rx="10.5" fill="#FDF5E6" stroke="#C98A3A" stroke-width="1.2"/>
+    <text x="333.0" y="24.2" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.4" font-weight="700" fill="#8E4A10" text-anchor="middle">PENDING</text>
+    <text x="16.0" y="48.5" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.3" font-weight="500" fill="#475569">B01–B02 · Pending Phase 2 M8 Benchmark Input</text>
   </g>
 </svg>

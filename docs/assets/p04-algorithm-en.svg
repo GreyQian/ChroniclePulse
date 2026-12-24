@@ -1,0 +1,315 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1360 740" width="1360" height="740" role="img" aria-label="ChroniclePulse P04 Microarchitecture Pipeline">
+  <defs>
+    <marker id="arrSlate" viewBox="0 0 10 10" refX="8.2" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0.5 1.2 L 9.5 5 L 0.5 8.8 Z" fill="#475569"/>
+    </marker>
+    <marker id="arrDark" viewBox="0 0 10 10" refX="8.2" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0.5 1.2 L 9.5 5 L 0.5 8.8 Z" fill="#334155"/>
+    </marker>
+    <marker id="arrBlue" viewBox="0 0 10 10" refX="8.2" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0.5 1.2 L 9.5 5 L 0.5 8.8 Z" fill="#3B77B6"/>
+    </marker>
+    <marker id="arrAmber" viewBox="0 0 10 10" refX="8.2" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0.5 1.2 L 9.5 5 L 0.5 8.8 Z" fill="#C98A3A"/>
+    </marker>
+    <marker id="arrGreen" viewBox="0 0 10 10" refX="8.2" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0.5 1.2 L 9.5 5 L 0.5 8.8 Z" fill="#4A8B3C"/>
+    </marker>
+    <marker id="arrCoral" viewBox="0 0 10 10" refX="8.2" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0.5 1.2 L 9.5 5 L 0.5 8.8 Z" fill="#D46A43"/>
+    </marker>
+    <marker id="arrPlum" viewBox="0 0 10 10" refX="8.2" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0.5 1.2 L 9.5 5 L 0.5 8.8 Z" fill="#7B5EA7"/>
+    </marker>
+    <filter id="softShadow" x="-4%" y="-4%" width="110%" height="112%">
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.8" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+  <rect x="1" y="1" width="1358" height="738" rx="14" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
+  <g>
+    <rect x="24" y="10" width="320" height="3.5" rx="1.75" fill="#3B77B6"/>
+    <rect x="352" y="10" width="320" height="3.5" rx="1.75" fill="#C98A3A"/>
+    <rect x="680" y="10" width="320" height="3.5" rx="1.75" fill="#4A8B3C"/>
+    <rect x="1008" y="10" width="328" height="3.5" rx="1.75" fill="#D46A43"/>
+  </g>
+<text x="24" y="41" text-anchor="start" font-family="&#x27;Georgia&#x27;, &#x27;Liberation Serif&#x27;, &#x27;DejaVu Serif&#x27;, serif" font-size="20.0" font-weight="700" fill="#0F172A">ChroniclePulse P04: Zero-Contention Persistent MPMC Queue Pipeline</text>
+<text x="24" y="63" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="11.4" font-weight="400" fill="#475569">Four-Stage Cross-Layer Microarchitecture · 100% spec-v1 &amp; X01–X03 Crash-Safe · Intel i5-12600KF / Linux 6.8</text>
+  <rect x="802" y="21" width="154" height="46" rx="9" fill="#EAF3FC" stroke="#3B77B6" stroke-width="1.5"/>
+<text x="879.0" y="41.5" text-anchor="middle" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="13.8" font-weight="700" fill="#1C548E">62–70 ns</text>
+<text x="879.0" y="58.0" text-anchor="middle" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="500" fill="#334155">Publish Median (p50)</text>
+  <rect x="966" y="21" width="198" height="46" rx="9" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.5"/>
+<text x="1065.0" y="41.5" text-anchor="middle" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="13.8" font-weight="700" fill="#2B6B20">115.9M/s · 17.9 GiB/s</text>
+<text x="1065.0" y="58.0" text-anchor="middle" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="500" fill="#334155">1P4C Bcast · 256B Replay</text>
+  <rect x="1174" y="21" width="162" height="46" rx="9" fill="#F3EEF9" stroke="#7B5EA7" stroke-width="1.5"/>
+<text x="1255.0" y="41.5" text-anchor="middle" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="13.8" font-weight="700" fill="#543682">84/84 · 816k</text>
+<text x="1255.0" y="58.0" text-anchor="middle" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="500" fill="#334155">6-Matrix CI · 0 Leaks</text>
+  <line x1="24" y1="77" x2="1336" y2="77" stroke="#E2E8F0" stroke-width="1"/>
+  <rect x="24" y="89" width="310" height="362" rx="13" fill="#EAF3FC" stroke="#3B77B6" stroke-width="1.8" filter="url(#softShadow)"/>
+  <rect x="25" y="90" width="308" height="38" rx="12" fill="#D9EAF9" opacity="0.65"/>
+  <line x1="24" y1="128" x2="334" y2="128" stroke="#3B77B6" stroke-width="1" stroke-opacity="0.35"/>
+<g transform="translate(35,98.5) scale(1.0)">
+  <rect x="4" y="4" width="12" height="12" rx="2.2" fill="#FFFFFF" stroke="#1C548E" stroke-width="1.5"/>
+  <rect x="7" y="7" width="6" height="6" rx="1" fill="#FFFFFF" stroke="#1C548E" stroke-width="1.1"/>
+  <path d="M7 1.5V4 M10 1.5V4 M13 1.5V4 M7 16V18.5 M10 16V18.5 M13 16V18.5 M1.5 7H4 M1.5 10H4 M1.5 13H4 M16 7H18.5 M16 10H18.5 M16 13H18.5" stroke="#1C548E" stroke-width="1.4" stroke-linecap="round"/>
+</g>
+<text x="61" y="113.5" text-anchor="start" font-family="&#x27;Georgia&#x27;, &#x27;Liberation Serif&#x27;, &#x27;DejaVu Serif&#x27;, serif" font-size="12.6" font-weight="700" fill="#1C548E">1. Off-Lock SIMD Compute</text>
+<rect x="278" y="99" width="46" height="20" rx="5" fill="#FFFFFF" stroke="#3B77B6" stroke-width="1.1"/>
+<text x="301.0" y="112.2" text-anchor="middle" font-family="&#x27;DejaVu Sans Mono&#x27;, &#x27;Liberation Mono&#x27;, monospace" font-size="9.0" font-weight="700" fill="#1C548E">P04.1</text>
+  <rect x="36" y="139" width="286" height="106" rx="9" fill="#FFFFFF" stroke="#B8D3EE" stroke-width="1.2"/>
+  <rect x="36" y="147" width="3.5" height="22" rx="1.75" fill="#3B77B6"/>
+<text x="47" y="159" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="11.4" font-weight="700" fill="#1C548E">AVX2 + VPCLMULQDQ (256-bit)</text>
+  <rect x="46" y="168" width="136" height="40" rx="6" fill="#F5FAFF" stroke="#3B77B6" stroke-width="1.1"/>
+<text x="114" y="183" text-anchor="middle" font-family="&#x27;DejaVu Sans Mono&#x27;, &#x27;Liberation Mono&#x27;, monospace" font-size="9.5" font-weight="700" fill="#1C548E">Port 5 · 8×YMM</text>
+<text x="114" y="199" text-anchor="middle" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.3" font-weight="400" fill="#334155">256B/iter · 55.1 GB/s</text>
+  <rect x="188" y="168" width="124" height="40" rx="6" fill="#F6FBF4" stroke="#4A8B3C" stroke-width="1.1"/>
+<text x="250" y="183" text-anchor="middle" font-family="&#x27;DejaVu Sans Mono&#x27;, &#x27;Liberation Mono&#x27;, monospace" font-size="9.3" font-weight="700" fill="#2B6B20">Port 1 · 4×crc32q</text>
+<text x="250" y="199" text-anchor="middle" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.3" font-weight="400" fill="#334155">Inline Hdr · 0 stall</text>
+<text x="46" y="224" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="400" fill="#334155">8→4→2→1 YMM → 2×crc32q (0 Barrett)</text>
+<text x="46" y="238" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.6" font-weight="700" fill="#1C548E">1 KiB L1 72.1 GB/s (2.62×) · &lt;=64B inline</text>
+  <rect x="36" y="255" width="286" height="94" rx="9" fill="#FFFFFF" stroke="#B8D3EE" stroke-width="1.2"/>
+  <rect x="36" y="263" width="3.5" height="20" rx="1.75" fill="#3B77B6"/>
+<text x="47" y="275" text-anchor="start" font-family="&#x27;DejaVu Sans Mono&#x27;, &#x27;Liberation Mono&#x27;, monospace" font-size="10.6" font-weight="700" fill="#1C548E">copy_and_crc32c_padded()</text>
+<text x="46" y="293" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="400" fill="#334155">Single-pass fused: 1× source L1 load</text>
+<rect x="46" y="301" width="74" height="21" rx="4" fill="#F5FAFF" stroke="#B8D3EE" stroke-width="1"/>
+<text x="83.0" y="314.6" text-anchor="middle" font-family="&#x27;DejaVu Sans Mono&#x27;, &#x27;Liberation Mono&#x27;, monospace" font-size="8.8" font-weight="700" fill="#1C548E">vmovdqu</text>
+<text x="127" y="315" text-anchor="middle" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="11" font-weight="700" fill="#64748B">+</text>
+<rect x="134" y="301" width="78" height="21" rx="4" fill="#FFFCF5" stroke="#E5C89B" stroke-width="1"/>
+<text x="173.0" y="314.6" text-anchor="middle" font-family="&#x27;DejaVu Sans Mono&#x27;, &#x27;Liberation Mono&#x27;, monospace" font-size="8.8" font-weight="700" fill="#8E4A10">0..7B Zero</text>
+<text x="219" y="315" text-anchor="middle" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="11" font-weight="700" fill="#64748B">+</text>
+<rect x="226" y="301" width="86" height="21" rx="4" fill="#F6FBF4" stroke="#B3D6AB" stroke-width="1"/>
+<text x="269.0" y="314.6" text-anchor="middle" font-family="&#x27;DejaVu Sans Mono&#x27;, &#x27;Liberation Mono&#x27;, monospace" font-size="8.8" font-weight="700" fill="#2B6B20">VPCLMUL</text>
+<text x="46" y="339" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.6" font-weight="700" fill="#1C548E">Cold-src speedup: 64B +15.4% · 1 KiB +14.6%</text>
+  <rect x="36" y="359" width="286" height="80" rx="9" fill="#F5FAFF" stroke="#3B77B6" stroke-width="1.3" stroke-dasharray="5,3"/>
+<text x="46" y="378" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.6" font-weight="700" fill="#1C548E">Runtime CPUID Dispatch · 100% Off-Lock</text>
+<text x="46" y="397" text-anchor="start" font-family="&#x27;DejaVu Sans Mono&#x27;, &#x27;Liberation Mono&#x27;, monospace" font-size="8.8" font-weight="400" fill="#1E293B">AVX2+VPCLMUL → 3-way PCLMUL → SSE4.2 → SW</text>
+<text x="46" y="415" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.7" font-weight="400" fill="#475569">Zero in-lock ALU · 0-diff verified (V01)</text>
+<text x="46" y="430" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.5" font-weight="400" fill="#475569">Seamless fallback on older CPUs &amp; Valgrind</text>
+  <rect x="358" y="89" width="310" height="362" rx="13" fill="#FDF5E6" stroke="#C98A3A" stroke-width="1.8" filter="url(#softShadow)"/>
+  <rect x="359" y="90" width="308" height="38" rx="12" fill="#F7E6C6" opacity="0.65"/>
+  <line x1="358" y1="128" x2="668" y2="128" stroke="#C98A3A" stroke-width="1" stroke-opacity="0.35"/>
+<g transform="translate(369,98.5) scale(1.0)">
+  <path d="M2.5 3.5 H17.5 L12.2 9.5 V15.5 L7.8 17.5 V9.5 Z" fill="#FFFFFF" stroke="#8E4A10" stroke-width="1.5" stroke-linejoin="round"/>
+  <line x1="5.5" y1="6.2" x2="14.5" y2="6.2" stroke="#8E4A10" stroke-width="1.2" stroke-linecap="round"/>
+</g>
+<text x="395" y="113.5" text-anchor="start" font-family="&#x27;Georgia&#x27;, &#x27;Liberation Serif&#x27;, &#x27;DejaVu Serif&#x27;, serif" font-size="12.6" font-weight="700" fill="#8E4A10">2. 2-Level H-FC &amp; Exclusive</text>
+<rect x="612" y="99" width="46" height="20" rx="5" fill="#FFFFFF" stroke="#C98A3A" stroke-width="1.1"/>
+<text x="635.0" y="112.2" text-anchor="middle" font-family="&#x27;DejaVu Sans Mono&#x27;, &#x27;Liberation Mono&#x27;, monospace" font-size="9.0" font-weight="700" fill="#8E4A10">P04.2</text>
+  <rect x="370" y="139" width="286" height="92" rx="9" fill="#FFFFFF" stroke="#E5C89B" stroke-width="1.2"/>
+  <rect x="370" y="147" width="3.5" height="20" rx="1.75" fill="#C98A3A"/>
+<text x="381" y="159" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="11.0" font-weight="700" fill="#8E4A10">L1 In-Proc Single+Batch FC &amp; Group Sync</text>
+<text x="380" y="178" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.7" font-weight="400" fill="#334155">128B FcSlot merges append() &amp; append_batch()</text>
+<text x="380" y="195" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.7" font-weight="400" fill="#334155">FsyncEveryRecord: N writers → 1× fdatasync</text>
+<rect x="380" y="203" width="266" height="20" rx="4" fill="#FFFCF5" stroke="#E5C89B" stroke-width="1"/>
+<text x="513.0" y="216.2" text-anchor="middle" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.2" font-weight="700" fill="#8E4A10">4P4C b=8: 82.9M/s · ctx -98.4% (151)</text>
+  <rect x="370" y="241" width="286" height="114" rx="9" fill="#FFFFFF" stroke="#E5C89B" stroke-width="1.2"/>
+  <rect x="370" y="249" width="3.5" height="20" rx="1.75" fill="#C98A3A"/>
+<text x="381" y="261" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.6" font-weight="700" fill="#8E4A10">L2 SHM IPC-FC (ControlBlock::rest)</text>
+<text x="380" y="279" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.6" font-weight="400" fill="#334155">10×320B slots · F_OFD_SETLK 1B auto-lease</text>
+<text x="380" y="295" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.6" font-weight="400" fill="#334155">TTAS reads glibc __lock · 0 early-wakeup storm</text>
+  <rect x="378" y="303" width="270" height="44" rx="6" fill="#FFFCF5" stroke="#C98A3A" stroke-width="1.1" stroke-dasharray="4,3"/>
+<text x="386" y="319" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.2" font-weight="700" fill="#8E4A10">3-Case EOWNERDEAD Recovery (V04 Verified):</text>
+<text x="386" y="336" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="8.9" font-weight="500" fill="#1E293B">1.nil→FB  2.&lt;tail→Done(0 dup)  3.&gt;=tail→FB(0 loss)</text>
+  <rect x="370" y="365" width="286" height="74" rx="9" fill="#FFFCF5" stroke="#C98A3A" stroke-width="1.3" stroke-dasharray="5,3"/>
+<text x="380" y="384" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.8" font-weight="700" fill="#8E4A10">Opt-In ExclusiveAppender (0-Mutex)</text>
+<text x="380" y="403" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.6" font-weight="400" fill="#334155">locks/writer.lock (LOCK_EX) · 0 mutex calls</text>
+<text x="380" y="421" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.6" font-weight="700" fill="#8E4A10">62 ns p50 · 60.0M deliv/s · Auto crash tail-rec</text>
+  <rect x="692" y="89" width="310" height="362" rx="13" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.8" filter="url(#softShadow)"/>
+  <rect x="693" y="90" width="308" height="38" rx="12" fill="#D9EED4" opacity="0.65"/>
+  <line x1="692" y1="128" x2="1002" y2="128" stroke="#4A8B3C" stroke-width="1" stroke-opacity="0.35"/>
+<g transform="translate(703,98.5) scale(1.0)">
+  <path d="M10 2.5 L18 6.5 L10 10.5 L2 6.5 Z" fill="#FFFFFF" stroke="#2B6B20" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M2.5 10.5 L10 14.3 L17.5 10.5" fill="none" stroke="#2B6B20" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M2.5 14.2 L10 18 L17.5 14.2" fill="none" stroke="#2B6B20" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="729" y="113.5" text-anchor="start" font-family="&#x27;Georgia&#x27;, &#x27;Liberation Serif&#x27;, &#x27;DejaVu Serif&#x27;, serif" font-size="12.6" font-weight="700" fill="#2B6B20">3. Slim mmap &amp; Preheater</text>
+<rect x="938" y="99" width="54" height="20" rx="5" fill="#FFFFFF" stroke="#4A8B3C" stroke-width="1.1"/>
+<text x="965.0" y="112.2" text-anchor="middle" font-family="&#x27;DejaVu Sans Mono&#x27;, &#x27;Liberation Mono&#x27;, monospace" font-size="9.0" font-weight="700" fill="#2B6B20">P04.1/2</text>
+  <rect x="704" y="139" width="286" height="88" rx="9" fill="#FFFFFF" stroke="#B3D6AB" stroke-width="1.2"/>
+  <rect x="704" y="147" width="3.5" height="20" rx="1.75" fill="#4A8B3C"/>
+<text x="715" y="159" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="11.2" font-weight="700" fill="#2B6B20">Slim Segment (4,168 B → 112 B)</text>
+<text x="714" y="178" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.6" font-weight="400" fill="#334155">Hot metadata + mmap ptr packed in 1 cache line</text>
+<text x="714" y="195" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.6" font-weight="400" fill="#334155">0 shared_ptr XADD in lock · 1c AND vs 45c DIVQ</text>
+<text x="714" y="213" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.5" font-weight="700" fill="#2B6B20">Inline commit · &lt;=64B eliminates memcpy@plt</text>
+  <rect x="704" y="237" width="286" height="104" rx="9" fill="#FFFFFF" stroke="#B3D6AB" stroke-width="1.2"/>
+  <rect x="704" y="245" width="3.5" height="20" rx="1.75" fill="#4A8B3C"/>
+<text x="715" y="257" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.9" font-weight="700" fill="#2B6B20">Single-RFO 32B Commit + 8B Anti-Ghost</text>
+<rect x="714" y="267" width="94" height="24" rx="4" fill="#F6FBF4" stroke="#4A8B3C" stroke-width="1.1"/>
+<text x="761.0" y="282.0" text-anchor="middle" font-family="&#x27;DejaVu Sans Mono&#x27;, &#x27;Liberation Mono&#x27;, monospace" font-size="8.5" font-weight="700" fill="#2B6B20">32B Hdr + Data</text>
+<rect x="812" y="267" width="82" height="24" rx="4" fill="#FFFCF5" stroke="#C98A3A" stroke-width="1.1" stroke-dasharray="4,3"/>
+<text x="853.0" y="281.9" text-anchor="middle" font-family="&#x27;DejaVu Sans Mono&#x27;, &#x27;Liberation Mono&#x27;, monospace" font-size="8.4" font-weight="700" fill="#8E4A10">8B Anti-Ghost</text>
+<rect x="898" y="267" width="82" height="24" rx="4" fill="#2B6B20" stroke="#2B6B20" stroke-width="1.1"/>
+<text x="939.0" y="282.0" text-anchor="middle" font-family="&#x27;DejaVu Sans Mono&#x27;, &#x27;Liberation Mono&#x27;, monospace" font-size="8.5" font-weight="700" fill="#FFFFFF">release Word</text>
+<text x="714" y="310" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.6" font-weight="400" fill="#334155">Skip Writing store · 1×RFO + Dekker fence</text>
+<text x="714" y="327" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.5" font-weight="700" fill="#2B6B20">100% spec-v1 frozen layout &amp; X01 crash-safe</text>
+  <rect x="710" y="357" width="280" height="82" rx="9" fill="#D9EED4" stroke="#4A8B3C" stroke-width="1.0" opacity="0.65"/>
+  <rect x="707" y="354" width="280" height="82" rx="9" fill="#F6FBF4" stroke="#4A8B3C" stroke-width="1.1" opacity="0.85"/>
+  <rect x="704" y="351" width="280" height="82" rx="9" fill="#FFFFFF" stroke="#4A8B3C" stroke-width="1.4"/>
+<text x="714" y="369" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.6" font-weight="700" fill="#2B6B20">MADV_POPULATE_WRITE 4-Lane Preheat</text>
+<text x="714" y="387" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.5" font-weight="400" fill="#334155">1→2→4 elastic E-cores (CPU 12..15) · 0 faults</text>
+<text x="714" y="403" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.4" font-weight="400" fill="#475569">wake_epoch_ fix · .idx capped at 64 KiB</text>
+<text x="714" y="421" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.6" font-weight="700" fill="#2B6B20">5.25 GiB/s (+98%) · 4 KiB stream 4.43 GiB/s</text>
+  <rect x="1026" y="89" width="310" height="362" rx="13" fill="#FDEEE7" stroke="#D46A43" stroke-width="1.8" filter="url(#softShadow)"/>
+  <rect x="1027" y="90" width="308" height="38" rx="12" fill="#FADCD0" opacity="0.65"/>
+  <line x1="1026" y1="128" x2="1336" y2="128" stroke="#D46A43" stroke-width="1" stroke-opacity="0.35"/>
+<g transform="translate(1037,98.5) scale(1.0)">
+  <path d="M11.2 1.8 L3.8 11.2 H9.5 L8.4 18.2 L16.2 8.6 H10.4 Z" fill="#FFFFFF" stroke="#B84520" stroke-width="1.5" stroke-linejoin="round"/>
+</g>
+<text x="1063" y="113.5" text-anchor="start" font-family="&#x27;Georgia&#x27;, &#x27;Liberation Serif&#x27;, &#x27;DejaVu Serif&#x27;, serif" font-size="12.6" font-weight="700" fill="#B84520">4. Zero-Atomic Read &amp; WAITPKG</text>
+<rect x="1280" y="99" width="46" height="20" rx="5" fill="#FFFFFF" stroke="#D46A43" stroke-width="1.1"/>
+<text x="1303.0" y="112.2" text-anchor="middle" font-family="&#x27;DejaVu Sans Mono&#x27;, &#x27;Liberation Mono&#x27;, monospace" font-size="9.0" font-weight="700" fill="#B84520">P04.3</text>
+  <rect x="1038" y="139" width="286" height="96" rx="9" fill="#FFFFFF" stroke="#ECB8A4" stroke-width="1.2"/>
+  <rect x="1038" y="147" width="3.5" height="20" rx="1.75" fill="#D46A43"/>
+<text x="1049" y="159" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="11.0" font-weight="700" fill="#B84520">Tailer::drain() Zero-Copy Batch &amp; ILP</text>
+<text x="1048" y="178" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.6" font-weight="400" fill="#334155">1× pin scan · Interleaved hdr/payload CRC</text>
+<text x="1048" y="195" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.6" font-weight="400" fill="#334155">Bounded 1× _MM_HINT_T0 · DrainGuard safe</text>
+<rect x="1048" y="205" width="266" height="21" rx="4" fill="#FFF8F5" stroke="#ECB8A4" stroke-width="1"/>
+<text x="1181.0" y="218.7" text-anchor="middle" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.1" font-weight="700" fill="#B84520">75.1M/s (17.9 GiB/s) replay · 115.9M/s bcast</text>
+  <rect x="1038" y="245" width="286" height="92" rx="9" fill="#FFFFFF" stroke="#ECB8A4" stroke-width="1.2"/>
+  <rect x="1038" y="253" width="3.5" height="20" rx="1.75" fill="#D46A43"/>
+<text x="1049" y="265" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="11.0" font-weight="700" fill="#B84520">BiasedPin (0 LOCK) &amp; Inline poll()</text>
+<text x="1048" y="284" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.6" font-weight="400" fill="#334155">Thread-biased pin: 0 LOCK XADD on hot path</text>
+<text x="1048" y="301" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.6" font-weight="400" fill="#334155">Inline Committed [[likely]] · Cold Sealed split</text>
+<text x="1048" y="321" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.5" font-weight="700" fill="#B84520">Zero 64B temp copy / vzeroupper / stack canary</text>
+  <rect x="1038" y="347" width="286" height="92" rx="9" fill="#FFF8F5" stroke="#D46A43" stroke-width="1.3" stroke-dasharray="5,3"/>
+<text x="1048" y="365" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.8" font-weight="700" fill="#B84520">Calibrated WAITPKG &amp; Bounded Metrics</text>
+<text x="1048" y="383" text-anchor="start" font-family="&#x27;DejaVu Sans Mono&#x27;, &#x27;Liberation Mono&#x27;, monospace" font-size="8.6" font-weight="700" fill="#1E293B">100×pause → 4×C0.1(100k) → 8×C0.2(100k) → Futex</text>
+<text x="1048" y="401" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.5" font-weight="400" fill="#334155">Clears 4k-cyc cliff (118/171ns) · 0 2ms wakes</text>
+<text x="1048" y="420" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.4" font-weight="700" fill="#B84520">Bounded Metrics (3 CL) · O(1) segment_rolls()</text>
+  <path d="M 335 268 L 355 268" stroke="#3B77B6" stroke-width="2.4" fill="none" marker-end="url(#arrBlue)"/>
+  <path d="M 669 268 L 689 268" stroke="#C98A3A" stroke-width="2.4" fill="none" marker-end="url(#arrAmber)"/>
+  <path d="M 1003 268 L 1023 268" stroke="#4A8B3C" stroke-width="2.4" fill="none" marker-end="url(#arrGreen)"/>
+  <rect x="24" y="465" width="620" height="184" rx="12" fill="#F6F7F9" stroke="#CBD5E1" stroke-width="1.5"/>
+<g transform="translate(36,473.5) scale(0.92)">
+  <path d="M3 14.5 A7.5 7.5 0 1 1 17 14.5" fill="#D9EAF9" stroke="#1C548E" stroke-width="1.5" stroke-linecap="round"/>
+  <line x1="10" y1="13" x2="14.2" y2="8.2" stroke="#1C548E" stroke-width="1.6" stroke-linecap="round"/>
+  <circle cx="10" cy="13" r="1.6" fill="#1C548E"/>
+</g>
+<text x="60" y="487" text-anchor="start" font-family="&#x27;Georgia&#x27;, &#x27;Liberation Serif&#x27;, &#x27;DejaVu Serif&#x27;, serif" font-size="11.8" font-weight="700" fill="#0F172A">64B Hot-Path Publish Median Latency (1P×1C · CRC32C=ON · Lower is Better)</text>
+  <rect x="36" y="498" width="596" height="139" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.1"/>
+<text x="172.0" y="628" text-anchor="middle" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.2" font-weight="400" fill="#64748B">0 ns</text>
+  <line x1="280.0" y1="509" x2="280.0" y2="614" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="3,3"/>
+<text x="280.0" y="628" text-anchor="middle" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.2" font-weight="400" fill="#64748B">100 ns</text>
+  <line x1="388.0" y1="509" x2="388.0" y2="614" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="3,3"/>
+<text x="388.0" y="628" text-anchor="middle" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.2" font-weight="400" fill="#64748B">200 ns</text>
+  <line x1="496.0" y1="509" x2="496.0" y2="614" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="3,3"/>
+<text x="496.0" y="628" text-anchor="middle" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.2" font-weight="400" fill="#64748B">300 ns</text>
+  <line x1="172" y1="509" x2="172" y2="614" stroke="#334155" stroke-width="1.2"/>
+  <line x1="172" y1="614" x2="616" y2="614" stroke="#334155" stroke-width="1.2"/>
+<text x="164" y="524.5" text-anchor="end" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.2" font-weight="500" fill="#475569">P01 Baseline</text>
+  <rect x="172" y="513.0" width="334.8" height="15.5" rx="3.5" fill="#94A3B8" stroke="#64748B" stroke-width="0.9"/>
+<text x="513.8" y="524.5" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="500" fill="#334155">310 ns (1.0×)</text>
+<text x="164" y="546.0" text-anchor="end" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.2" font-weight="500" fill="#475569">P02 (M7)</text>
+  <rect x="172" y="534.5" width="218.2" height="15.5" rx="3.5" fill="#93C5FD" stroke="#3B77B6" stroke-width="0.9"/>
+<text x="397.2" y="546.0" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="500" fill="#334155">202 ns (-35%)</text>
+<text x="164" y="567.5" text-anchor="end" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.2" font-weight="500" fill="#475569">P03 Micro-Arch</text>
+  <rect x="172" y="556.0" width="126.4" height="15.5" rx="3.5" fill="#3B77B6" stroke="#1C548E" stroke-width="0.9"/>
+<text x="305.4" y="567.5" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="500" fill="#334155">117 ns (-62%)</text>
+<text x="164" y="589.0" text-anchor="end" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.2" font-weight="700" fill="#0F172A">P04 Standard</text>
+  <rect x="172" y="577.5" width="75.6" height="15.5" rx="3.5" fill="#4A8B3C" stroke="#2B6B20" stroke-width="0.9"/>
+<text x="254.6" y="589.0" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="700" fill="#2B6B20">70 ns (-77% · 4.4×)</text>
+<text x="164" y="610.5" text-anchor="end" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.2" font-weight="700" fill="#0F172A">P04 Exclusive</text>
+  <rect x="172" y="599.0" width="67.0" height="15.5" rx="3.5" fill="#2B6B20" stroke="#1B4B13" stroke-width="0.9"/>
+<text x="246.0" y="610.5" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="700" fill="#2B6B20">62 ns (-80% · 5.0×)</text>
+<rect x="353.96000000000004" y="599.2" width="54" height="15.2" rx="4" fill="#FDF5E6" stroke="#C98A3A" stroke-width="1"/>
+<text x="380.96000000000004" y="609.7" text-anchor="middle" font-family="&#x27;DejaVu Sans Mono&#x27;, &#x27;Liberation Mono&#x27;, monospace" font-size="8.2" font-weight="700" fill="#8E4A10">0-Mutex</text>
+  <rect x="664" y="465" width="672" height="184" rx="12" fill="#F3EEF9" stroke="#7B5EA7" stroke-width="1.8" filter="url(#softShadow)"/>
+<g transform="translate(676,473.5) scale(0.95)">
+  <path d="M10 2 L17 4.8 V9.6 C17 14 14 16.8 10 18.2 C6 16.8 3 14 3 9.6 V4.8 Z" fill="#FFFFFF" stroke="#543682" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M6.8 10.2 L9.1 12.5 L13.5 7.7" fill="none" stroke="#543682" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="701" y="487" text-anchor="start" font-family="&#x27;Georgia&#x27;, &#x27;Liberation Serif&#x27;, &#x27;DejaVu Serif&#x27;, serif" font-size="12.2" font-weight="700" fill="#543682">V01–V04 Formal &amp; Chaos Verification</text>
+<rect x="1098" y="472" width="226" height="22" rx="6" fill="#FFFFFF" stroke="#7B5EA7" stroke-width="1.2"/>
+<text x="1211.0" y="486.4" text-anchor="middle" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.6" font-weight="700" fill="#543682">816,543 Assertions · 84/84 · 0 Leaks</text>
+  <rect x="676" y="501" width="318" height="56" rx="8" fill="#FFFFFF" stroke="#C9B9DF" stroke-width="1.15"/>
+  <rect x="676" y="510" width="3.5" height="38" rx="1.75" fill="#7B5EA7"/>
+<rect x="686" y="508" width="36" height="18" rx="4" fill="#E5DCF3" stroke="#7B5EA7" stroke-width="1"/>
+<text x="704.0" y="520.2" text-anchor="middle" font-family="&#x27;DejaVu Sans Mono&#x27;, &#x27;Liberation Mono&#x27;, monospace" font-size="9.2" font-weight="700" fill="#543682">V01</text>
+<text x="729" y="521" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.6" font-weight="700" fill="#0F172A">CRC Diff &amp; Protocol Fuzz</text>
+<text x="984" y="521" text-anchor="end" font-family="&#x27;DejaVu Sans Mono&#x27;, &#x27;Liberation Mono&#x27;, monospace" font-size="10.2" font-weight="700" fill="#543682">137.8k</text>
+<text x="687" y="543" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.3" font-weight="400" fill="#475569">0..6kB×16 align · RFC 3720 · raw disk audit</text>
+  <rect x="1006" y="501" width="318" height="56" rx="8" fill="#FFFFFF" stroke="#C9B9DF" stroke-width="1.15"/>
+  <rect x="1006" y="510" width="3.5" height="38" rx="1.75" fill="#7B5EA7"/>
+<rect x="1016" y="508" width="36" height="18" rx="4" fill="#E5DCF3" stroke="#7B5EA7" stroke-width="1"/>
+<text x="1034.0" y="520.2" text-anchor="middle" font-family="&#x27;DejaVu Sans Mono&#x27;, &#x27;Liberation Mono&#x27;, monospace" font-size="9.2" font-weight="700" fill="#543682">V02</text>
+<text x="1059" y="521" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.6" font-weight="700" fill="#0F172A">Model-Based Property Tests</text>
+<text x="1314" y="521" text-anchor="end" font-family="&#x27;DejaVu Sans Mono&#x27;, &#x27;Liberation Mono&#x27;, monospace" font-size="10.2" font-weight="700" fill="#543682">82.0k</text>
+<text x="1017" y="543" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.3" font-weight="400" fill="#475569">Multi-seg roll · bounds · SparseIndex rebuild</text>
+  <rect x="676" y="565" width="318" height="56" rx="8" fill="#FFFFFF" stroke="#C9B9DF" stroke-width="1.15"/>
+  <rect x="676" y="574" width="3.5" height="38" rx="1.75" fill="#7B5EA7"/>
+<rect x="686" y="572" width="36" height="18" rx="4" fill="#E5DCF3" stroke="#7B5EA7" stroke-width="1"/>
+<text x="704.0" y="584.2" text-anchor="middle" font-family="&#x27;DejaVu Sans Mono&#x27;, &#x27;Liberation Mono&#x27;, monospace" font-size="9.2" font-weight="700" fill="#543682">V03</text>
+<text x="729" y="585" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.6" font-weight="700" fill="#0F172A">Strict Linearizability &amp; Safety</text>
+<text x="984" y="585" text-anchor="end" font-family="&#x27;DejaVu Sans Mono&#x27;, &#x27;Liberation Mono&#x27;, monospace" font-size="10.2" font-weight="700" fill="#543682">154.4k</text>
+<text x="687" y="607" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.3" font-weight="400" fill="#475569">Batch-FC + drain exn-safe + Exclusive lock</text>
+  <rect x="1006" y="565" width="318" height="56" rx="8" fill="#FFFFFF" stroke="#C9B9DF" stroke-width="1.15"/>
+  <rect x="1006" y="574" width="3.5" height="38" rx="1.75" fill="#7B5EA7"/>
+<rect x="1016" y="572" width="36" height="18" rx="4" fill="#E5DCF3" stroke="#7B5EA7" stroke-width="1"/>
+<text x="1034.0" y="584.2" text-anchor="middle" font-family="&#x27;DejaVu Sans Mono&#x27;, &#x27;Liberation Mono&#x27;, monospace" font-size="9.2" font-weight="700" fill="#543682">V04</text>
+<text x="1059" y="585" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.6" font-weight="700" fill="#0F172A">Cross-Proc SIGKILL Storm</text>
+<text x="1314" y="585" text-anchor="end" font-family="&#x27;DejaVu Sans Mono&#x27;, &#x27;Liberation Mono&#x27;, monospace" font-size="10.2" font-weight="700" fill="#543682">442.3k</text>
+<text x="1017" y="607" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.3" font-weight="400" fill="#475569">IPC-FC 8-wave kill · 3-case EOWNERDEAD</text>
+<text x="1000.0" y="639" text-anchor="middle" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.3" font-weight="700" fill="#543682">6 Matrices Pass: C++20 · C++23 · ASan+UBSan+Fault · TSan (0 Race) · F05 Core-Only · Valgrind (0 bytes leaked)</text>
+  <rect x="24" y="661" width="1312" height="64" rx="12" fill="#FAF8F4" stroke="#B8A99A" stroke-width="1.5" stroke-dasharray="6,4"/>
+  <rect x="36" y="671" width="160" height="44" rx="8" fill="#EAF3FC" stroke="#3B77B6" stroke-width="1.5"/>
+<g transform="translate(43,684) scale(0.88)">
+  <rect x="4" y="4" width="12" height="12" rx="2.2" fill="#FFFFFF" stroke="#1C548E" stroke-width="1.5"/>
+  <rect x="7" y="7" width="6" height="6" rx="1" fill="#FFFFFF" stroke="#1C548E" stroke-width="1.1"/>
+  <path d="M7 1.5V4 M10 1.5V4 M13 1.5V4 M7 16V18.5 M10 16V18.5 M13 16V18.5 M1.5 7H4 M1.5 10H4 M1.5 13H4 M16 7H18.5 M16 10H18.5 M16 13H18.5" stroke="#1C548E" stroke-width="1.4" stroke-linecap="round"/>
+</g>
+<text x="64" y="690.5" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.1" font-weight="700" fill="#1C548E">VPCLMULQDQ 256b</text>
+<text x="64" y="705.5" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="8.9" font-weight="500" fill="#334155">Port-5 · 55.1 GB/s</text>
+  <path d="M 198 693.0 L 213 693.0" stroke="#334155" stroke-width="1.9" fill="none" marker-end="url(#arrDark)"/>
+  <rect x="216" y="671" width="164" height="44" rx="8" fill="#FDF5E6" stroke="#C98A3A" stroke-width="1.5"/>
+<g transform="translate(223,684) scale(0.88)">
+  <path d="M2.5 3.5 H17.5 L12.2 9.5 V15.5 L7.8 17.5 V9.5 Z" fill="#FFFFFF" stroke="#8E4A10" stroke-width="1.5" stroke-linejoin="round"/>
+  <line x1="5.5" y1="6.2" x2="14.5" y2="6.2" stroke="#8E4A10" stroke-width="1.2" stroke-linecap="round"/>
+</g>
+<text x="244" y="690.5" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.7" font-weight="700" fill="#8E4A10">2-Level H-FC / Excl</text>
+<text x="244" y="705.5" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="8.9" font-weight="500" fill="#334155">Batch + SHM IPC-FC</text>
+  <path d="M 382 693.0 L 397 693.0" stroke="#334155" stroke-width="1.9" fill="none" marker-end="url(#arrDark)"/>
+  <rect x="400" y="671" width="158" height="44" rx="8" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.5"/>
+<g transform="translate(407,684) scale(0.88)">
+  <path d="M10 2.5 L18 6.5 L10 10.5 L2 6.5 Z" fill="#FFFFFF" stroke="#2B6B20" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M2.5 10.5 L10 14.3 L17.5 10.5" fill="none" stroke="#2B6B20" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M2.5 14.2 L10 18 L17.5 14.2" fill="none" stroke="#2B6B20" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="428" y="690.5" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.1" font-weight="700" fill="#2B6B20">Single-RFO 32B</text>
+<text x="428" y="705.5" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="8.9" font-weight="500" fill="#334155">112B Seg + Anti-Ghost</text>
+  <path d="M 560 693.0 L 575 693.0" stroke="#334155" stroke-width="1.9" fill="none" marker-end="url(#arrDark)"/>
+  <rect x="578" y="671" width="200" height="44" rx="8" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.5"/>
+<g transform="translate(585,684) scale(0.88)">
+  <rect x="2.5" y="3" width="15" height="3.2" rx="1.2" fill="#FFFFFF" stroke="#2B6B20" stroke-width="1.3"/>
+  <rect x="2.5" y="8.4" width="15" height="3.2" rx="1.2" fill="#FFFFFF" stroke="#2B6B20" stroke-width="1.3"/>
+  <rect x="2.5" y="13.8" width="15" height="3.2" rx="1.2" fill="#FFFFFF" stroke="#2B6B20" stroke-width="1.3"/>
+  <circle cx="5.2" cy="4.6" r="0.9" fill="#2B6B20"/>
+  <circle cx="5.2" cy="10.0" r="0.9" fill="#2B6B20"/>
+  <circle cx="5.2" cy="15.4" r="0.9" fill="#2B6B20"/>
+</g>
+<text x="606" y="690.5" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.7" font-weight="700" fill="#2B6B20">MADV_POPULATE_WRITE</text>
+<text x="606" y="705.5" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="8.9" font-weight="500" fill="#334155">4-Lane E-core 5.25G/s</text>
+  <path d="M 780 693.0 L 795 693.0" stroke="#334155" stroke-width="1.9" fill="none" marker-end="url(#arrDark)"/>
+  <rect x="798" y="671" width="168" height="44" rx="8" fill="#FDEEE7" stroke="#D46A43" stroke-width="1.5"/>
+<g transform="translate(805,684) scale(0.88)">
+  <path d="M10 2.5 C6.8 2.5 5 5 5 8.2 V12.5 L3.2 14.8 H16.8 L15 12.5 V8.2 C15 5 13.2 2.5 10 2.5 Z" fill="#FFFFFF" stroke="#B84520" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M8.2 15.2 C8.5 16.8 9.2 17.5 10 17.5 C10.8 17.5 11.5 16.8 11.8 15.2" fill="none" stroke="#B84520" stroke-width="1.5" stroke-linecap="round"/>
+</g>
+<text x="826" y="690.5" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.1" font-weight="700" fill="#B84520">WAITPKG C0.1/C0.2</text>
+<text x="826" y="705.5" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="8.9" font-weight="500" fill="#334155">100k TSC · 118/171ns</text>
+  <path d="M 968 693.0 L 983 693.0" stroke="#334155" stroke-width="1.9" fill="none" marker-end="url(#arrDark)"/>
+  <rect x="986" y="671" width="164" height="44" rx="8" fill="#FDEEE7" stroke="#D46A43" stroke-width="1.5"/>
+<g transform="translate(993,684) scale(0.88)">
+  <path d="M2.5 5.5 H13.5 M11 3 L14.5 5.5 L11 8" fill="none" stroke="#B84520" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M2.5 10.2 H16.5 M14 7.7 L17.5 10.2 L14 12.7" fill="none" stroke="#B84520" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M2.5 14.9 H13.5 M11 12.4 L14.5 14.9 L11 17.4" fill="none" stroke="#B84520" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="1014" y="690.5" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.7" font-weight="700" fill="#B84520">BiasedPin &amp; drain()</text>
+<text x="1014" y="705.5" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="8.9" font-weight="500" fill="#334155">0-LOCK · 75.1M/s</text>
+  <path d="M 1152 693.0 L 1167 693.0" stroke="#334155" stroke-width="1.9" fill="none" marker-end="url(#arrDark)"/>
+  <rect x="1170" y="671" width="154" height="44" rx="8" fill="#F3EEF9" stroke="#7B5EA7" stroke-width="1.5"/>
+<g transform="translate(1177,684) scale(0.88)">
+  <path d="M10 2 L17 4.8 V9.6 C17 14 14 16.8 10 18.2 C6 16.8 3 14 3 9.6 V4.8 Z" fill="#FFFFFF" stroke="#543682" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M6.8 10.2 L9.1 12.5 L13.5 7.7" fill="none" stroke="#543682" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="1198" y="690.5" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.1" font-weight="700" fill="#543682">V01–V04 (84/84)</text>
+<text x="1198" y="705.5" text-anchor="start" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="8.9" font-weight="500" fill="#334155">816k · Valgrind 0</text>
+</svg>
