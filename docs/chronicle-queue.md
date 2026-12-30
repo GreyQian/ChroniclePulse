@@ -95,4 +95,4 @@
 
 **预触页还需区分粒度。** 开源实现中的 [`MicroToucher`](https://github.com/OpenHFT/Chronicle-Queue/blob/efd3638f8868444ba74ede22a10c381f20f4ede8/src/main/java/net/openhft/chronicle/queue/impl/single/MicroToucher.java#L41-L113) 尝试触碰当前映射内的下一页，后台方法可请求异步同步。这与提前准备后续映射块或未来周期文件的覆盖范围不同。
 
-参考版的延迟数字依赖其硬件、负载和测量边界。第二阶段需要在同一压力轨迹上对照 Auto Signal 的 SPMC 拓扑，并单独说明持久化、回放及广播语义的差异。具体执行见[对照实验协议](comparison.md)。
+参考版的延迟数字依赖其硬件、负载和测量边界。第二阶段需要在同一压力轨迹上对照参考基线队列的 SPMC 拓扑，并单独说明持久化、回放及广播语义的差异。具体执行见[对照实验协议](comparison.md)。

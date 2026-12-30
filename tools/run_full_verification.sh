@@ -8,10 +8,19 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${ROOT_DIR}"
 
+if [[ -n "${CMAKE_BIN_DIR:-}" && -d "${CMAKE_BIN_DIR}" ]]; then
+    export PATH="${CMAKE_BIN_DIR}:${PATH}"
+fi
+if [[ -n "${NINJA_BIN_DIR:-}" && -d "${NINJA_BIN_DIR}" ]]; then
+    export PATH="${NINJA_BIN_DIR}:${PATH}"
+fi
 if ! command -v cmake >/dev/null 2>&1; then
-    if [[ -x "/opt/clion-2024.2.2/bin/cmake/linux/x64/bin/cmake" ]]; then
-        export PATH="/opt/clion-2024.2.2/bin/cmake/linux/x64/bin:/opt/clion-2024.2.2/bin/ninja/linux/x64:${PATH}"
-    fi
+    echo "ERROR: 'cmake' not found in PATH (install cmake or set CMAKE_BIN_DIR)." >&2
+    exit 1
+fi
+if ! command -v ninja >/dev/null 2>&1; then
+    echo "ERROR: 'ninja' not found in PATH (install ninja-build or set NINJA_BIN_DIR)." >&2
+    exit 1
 fi
 
 JOBS="$(nproc)"

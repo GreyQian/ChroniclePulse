@@ -6,13 +6,13 @@
 
 - **当前分支**：`feature/phase1-queue`
 - **基线提交**：`e491705`（`main`）
-- **当前里程碑**：**第一阶段（M0–M7）已全部开发、测试、优化并完成验收**（阶段一验收报告见 [phase1-report.md](phase1-report.md)）；第二阶段 **M8（行情负载与 Auto Signal 对照）** 留待后续任务。
+- **当前里程碑**：**第一阶段（M0–M7）已全部开发、测试、优化并完成验收**（阶段一验收报告见 [phase1-report.md](phase1-report.md)）；第二阶段 **M8（目标流式负载与参考基线对照）** 留待后续任务。
 - **开发环境**：
   - OS：Ubuntu 22.04.5 LTS，Linux `6.8.0-90-generic` x86_64
   - CPU：12th Gen Intel Core i5-12600KF（6 P-core / 12T: CPU 0..11 @ 4.9 GHz；4 E-core / 4T: CPU 12..15 @ 3.6 GHz，NUMA 1 节点）
   - 内存：31 GiB RAM
   - 存储：NVMe ext4（`/home` 792G 可用），`tmpfs`（`/dev/shm` 15G 可用）
-  - 工具链：`g++-12` 12.3.0（支持 C++20/23、ASan/UBSan、TSan 需 `setarch x86_64 -R`），CMake 3.29.6 + Ninja 1.12.0 + CTest 3.29.6（`/opt/clion-2024.2.2/bin/...`），`perf`、`valgrind`、`gdb`
+  - 工具链：`g++-12` 12.3.0（支持 C++20/23、ASan/UBSan、TSan 需 `setarch x86_64 -R`），CMake 3.29.6 + Ninja 1.12.0 + CTest 3.29.6，`perf`、`valgrind`、`gdb`
 
 ## 里程碑总览
 
@@ -26,7 +26,7 @@
 | M5 · 命名消费者与断点续读 | 已完成 | F04、X02（通过） | `9a52889` | 命名独占 `flock`、原子临时文件+`fsync`+`rename` 检查点、显式保存、损坏/错队列/越界检测及 6 个崩溃窗口全过 |
 | M6 · 正确性验证与性能基线 | 已完成 | F/C/X + P01（通过） | `6d9ca3f` | 9/9 CTest 分组全过、Valgrind 0 字节泄漏、完整 P01 基线写入 `docs/benchmark.md` 并定位 4 大瓶颈 |
 | M7 · 低延迟优化与最终验收 | 已完成 | P02 + F05 + 阶段一报告（通过） | `8bcc3c4`..`c97a005` | 4 项单变量优化 + IPC 预热懒启动/亲和性修复、10/10 CTest（4 矩阵 40/40）、Valgrind 0 泄漏、6 示例 + `cp_inspect`、完整报告交付 |
-| M8 · 行情对照（第二阶段） | 未开始 | B01–B02（待验证） | — | 留待后续任务（待真实生产行情画像与 Auto Signal 环境） |
+| M8 · 基线对照（第二阶段） | 未开始 | B01–B02（待验证） | — | 留待后续任务（待目标流式负载画像与参考基线环境） |
 
 ## 阶段交接记录
 
@@ -133,4 +133,4 @@
   - 全部 6 个示例、`cp_probe` 与 `cp_inspect --verify-all` 实跑返回 0。
   - P02 推荐组合相对 P01：1P4C 线程广播 `+118%`（`12.62M deliv/s`，`b=8` 达 `43.64M deliv/s`）；64 MiB 切段尖峰 `-97%`（`1,748 → 52 µs`）；1P4C/4P4C 开环 500k/s 全读者到齐 `p99.9` 分别降至 `2.12 µs` / `2.58 µs`（**-99.5% / -99.8%**）；4P 线程/IPC 上下文切换下降 `99%`；历史回放达 `4.39 GiB/s`；长空闲下 `Hybrid` 比 `BusySpin` 省 **~98% CPU**。
 - **阻塞项**：无（第一阶段全部可执行工作已完成）。
-- **下一步**：保留分支 `feature/phase1-queue` 待评审；第二阶段 M8 需引入获准的生产行情画像、Auto Signal 环境与业务 SLA 预算后启动。
+- **下一步**：保留分支 `feature/phase1-queue` 待评审；第二阶段 M8 需引入目标流式负载画像、参考基线队列环境与 SLA 预算后启动。
