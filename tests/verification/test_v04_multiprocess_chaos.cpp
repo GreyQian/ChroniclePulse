@@ -1,4 +1,6 @@
 #include "chroniclepulse/chroniclepulse.hpp"
+#include "core/record_format.hpp"
+#include "core/segment.hpp"
 #include "framework/deep_test_framework.hpp"
 #include "storage/crc32c.hpp"
 
@@ -10,6 +12,7 @@
 #include <filesystem>
 #include <random>
 #include <sys/mman.h>
+#include <sys/wait.h>
 #include <thread>
 #include <unordered_map>
 #include <unistd.h>
@@ -672,5 +675,468 @@ CP_TEST(V04_CrossProcessExclusiveAppenderExclusionAndSigkillRecovery) {
 
     verify_final_queue_and_ledger(qdir, cfg, ledger, final_tail, nullptr);
 }
+
+#if CHRONICLEPULSE_ENABLE_BATCH
+namespace {
+
+std::vector<std::byte> make_chaos_payload(uint32_t producer_tag,
+                                          uint64_t local_seq,
+                                          size_t total_len,
+                                          uint64_t seed) {
+    const size_t len = std::max(total_len, sizeof(ChaosPayloadHeader));
+    const size_t body_len = len - sizeof(ChaosPayloadHeader);
+    std::vector<std::byte> buf(len, std::byte{0});
+    for (size_t i = 0; i < body_len; ++i) {
+        buf[sizeof(ChaosPayloadHeader) + i] =
+            static_cast<std::byte>((seed + producer_tag * 31ULL + local_seq * 17ULL + i) & 0xFFU);
+    }
+    ChaosPayloadHeader hdr{};
+    hdr.magic = 0xC4A05F11CEA7BEEFULL;
+    hdr.producer_tag = producer_tag;
+    hdr.body_len = static_cast<uint32_t>(body_len);
+    hdr.local_seq = local_seq;
+    hdr.body_crc32c =
+        detail::crc32c_software(buf.data() + sizeof(ChaosPayloadHeader), body_len);
+    hdr.header_crc32c =
+        detail::crc32c_software(&hdr, offsetof(ChaosPayloadHeader, header_crc32c));
+    std::memcpy(buf.data(), &hdr, sizeof(hdr));
+    return buf;
+}
+
+void record_ledger_entry(SharedChaosLedger* ledger,
+                         Sequence seq,
+                         uint32_t producer_tag,
+                         uint64_t local_seq,
+                         const std::vector<std::byte>& payload) noexcept {
+    if (seq < SharedChaosLedger::kMaxSlots) {
+        auto& slot = ledger->slots[seq];
+        slot.producer_tag = producer_tag;
+        slot.local_seq = local_seq;
+        slot.length = static_cast<uint32_t>(payload.size());
+        slot.payload_crc = detail::crc32c_software(payload.data(), payload.size());
+        slot.state.store(1U, std::memory_order_release);
+        ledger->confirmed_count.fetch_add(1, std::memory_order_relaxed);
+    }
+}
+
+}  // namespace
+
+// 4. P05 Two-Phase Deferred-Commit & Zero-CAS Batch-FC (b=8) In-Process + Cross-Roll Integrity
+CP_TEST(V04_P05_TwoPhaseBatchFcAndCrossRollIntegrity) {
+    TempDir root("v04_p05_batch_fc_roll");
+    const auto qdir = root.path() / "queue";
+    const auto ledger_path = root.path() / "batch_fc_ledger.shm";
+    ScopedSharedLedger scoped_ledger(ledger_path);
+    SharedChaosLedger* ledger = scoped_ledger.ledger;
+
+    QueueConfig cfg;
+    cfg.segment_size = 65536;  // 64 KiB -> forces many segment rolls under concurrent batches!
+    cfg.max_message_size = 2048;
+    cfg.index_spacing = 8;
+    cfg.preheater.enabled = true;
+    cfg.preheater.trigger_ratio = 0.25;
+
+    auto q_res = Queue::open(qdir, cfg);
+    CP_VERIFY_OK(q_res);
+    Queue q = std::move(q_res.value());
+
+    auto reader_res = q.subscribe(SubscribeOptions::Anonymous(StartPosition::Earliest()));
+    CP_VERIFY_OK(reader_res);
+    Tailer reader = std::move(reader_res.value());
+
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+    constexpr size_t kBatchesPerProd = 80;
+    constexpr size_t kSinglesPerProd = 200;
+#else
+    constexpr size_t kBatchesPerProd = 250;
+    constexpr size_t kSinglesPerProd = 600;
+#endif
+    constexpr size_t kBatchSize = 8;
+    constexpr size_t kBatchProds = 4;
+    constexpr size_t kSingleProds = 2;
+    const Sequence expected_total =
+        kBatchProds * kBatchesPerProd * kBatchSize + kSingleProds * kSinglesPerProd;
+
+    std::atomic<bool> reader_failed{false};
+    std::vector<uint32_t> reader_crcs;
+    reader_crcs.reserve(expected_total);
+
+    std::thread reader_thread([&]() {
+        Sequence expected = 0;
+        while (expected < expected_total) {
+            auto v = reader.poll_wait(std::chrono::milliseconds(5));
+            if (v.error_code() == ErrorCode::NoData) {
+                continue;
+            }
+            ChaosPayloadHeader hdr{};
+            if (!v || v.value().sequence() != expected ||
+                !verify_chaos_payload_bytes(v.value().payload(), hdr)) {
+                reader_failed.store(true, std::memory_order_release);
+                return;
+            }
+            reader_crcs.push_back(
+                detail::crc32c_software(v.value().payload().data(), v.value().size()));
+            v.value().advance();
+            ++expected;
+        }
+    });
+
+    std::atomic<bool> prod_failed{false};
+    std::vector<std::thread> producers;
+    for (size_t p = 0; p < kBatchProds; ++p) {
+        producers.emplace_back([&, p]() {
+            auto app_res = q.create_appender();
+            if (!app_res) {
+                prod_failed.store(true);
+                return;
+            }
+            auto& app = app_res.value();
+            const uint32_t tag = static_cast<uint32_t>(700 + p);
+            uint64_t lseq = 0;
+            for (size_t b = 0; b < kBatchesPerProd; ++b) {
+                std::vector<std::vector<std::byte>> bufs(kBatchSize);
+                std::vector<ByteSpan> spans(kBatchSize);
+                for (size_t j = 0; j < kBatchSize; ++j) {
+                    const size_t len = 32 + ((b * 7 + j * 13 + p * 5) % 65);  // 32..96 B
+                    bufs[j] = make_chaos_payload(tag, lseq + j, len, global_seed() + p);
+                    spans[j] = ByteSpan(bufs[j]);
+                }
+                auto br = app.append_batch(spans);
+                if (!br.status.ok() || br.committed_count != kBatchSize) {
+                    prod_failed.store(true);
+                    return;
+                }
+                for (size_t j = 0; j < kBatchSize; ++j) {
+                    record_ledger_entry(ledger, br.first_sequence + j, tag, lseq + j, bufs[j]);
+                }
+                lseq += kBatchSize;
+            }
+        });
+    }
+    for (size_t p = 0; p < kSingleProds; ++p) {
+        producers.emplace_back([&, p]() {
+            auto app_res = q.create_appender();
+            if (!app_res) {
+                prod_failed.store(true);
+                return;
+            }
+            auto& app = app_res.value();
+            const uint32_t tag = static_cast<uint32_t>(800 + p);
+            for (uint64_t i = 0; i < kSinglesPerProd; ++i) {
+                const size_t len = 32 + ((i * 19 + p * 11) % 97);  // 32..128 B
+                auto buf = make_chaos_payload(tag, i, len, global_seed() + 50 + p);
+                auto s = app.append(ByteSpan(buf));
+                if (!s) {
+                    prod_failed.store(true);
+                    return;
+                }
+                record_ledger_entry(ledger, s.value(), tag, i, buf);
+            }
+        });
+    }
+
+    for (auto& th : producers) {
+        th.join();
+    }
+    reader_thread.join();
+
+    CP_VERIFY(!prod_failed.load());
+    CP_VERIFY(!reader_failed.load());
+    CP_VERIFY_EQ(q.tail_sequence(), expected_total);
+    CP_VERIFY_EQ(reader_crcs.size(), expected_total);
+
+    reader = Tailer{};
+    q.close();
+
+    verify_final_queue_and_ledger(qdir, cfg, ledger, expected_total, &reader_crcs);
+}
+
+// 5. P05 Batch SHM IPC-FC (b=8) Multi-Process 8-Wave SIGKILL Chaos
+CP_TEST(V04_P05_BatchShmIpcFcMultiProcessSigkillChaos) {
+    TempDir root("v04_p05_batch_ipc_chaos");
+    const auto qdir = root.path() / "queue";
+    const auto ledger_path = root.path() / "batch_ipc_ledger.shm";
+    ScopedSharedLedger scoped_ledger(ledger_path);
+    SharedChaosLedger* ledger = scoped_ledger.ledger;
+
+    QueueConfig cfg;
+    cfg.segment_size = 65536;  // 64 KiB -> forces frequent segment rolls across Batch IPC-FC!
+    cfg.max_message_size = 2048;
+    cfg.index_spacing = 8;
+    cfg.preheater.enabled = false;
+
+    // Pre-create queue cleanly before forking (zero background threads in parent during fork!)
+    {
+        auto q_init = Queue::open(qdir, cfg);
+        CP_VERIFY_OK(q_init);
+    }
+
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+    constexpr size_t kSurvivingBatches = 40;
+    constexpr size_t kWaves = 4;
+#else
+    constexpr size_t kSurvivingBatches = 120;
+    constexpr size_t kWaves = 8;
+#endif
+    constexpr size_t kBatchSize = 8;
+    constexpr size_t kItemBytes = 64;  // 8 x 64 B = 512 B <= 544 B -> hits Batch SHM IPC-FC!
+
+    auto spawn_batch_proc = [&](uint32_t tag, size_t max_batches, bool sacrificial) -> pid_t {
+        pid_t pid = ::fork();
+        if (pid == 0) {
+            QueueConfig c = cfg;
+            c.open_mode = OpenMode::OpenExisting;
+            auto qr = Queue::open(qdir, c);
+            if (!qr) ::_exit(10);
+            auto ar = qr.value().create_appender();
+            if (!ar) ::_exit(11);
+            auto& app = ar.value();
+            uint64_t lseq = 0;
+            for (size_t b = 0; sacrificial || b < max_batches; ++b) {
+                std::vector<std::vector<std::byte>> bufs(kBatchSize);
+                std::vector<ByteSpan> spans(kBatchSize);
+                for (size_t j = 0; j < kBatchSize; ++j) {
+                    bufs[j] = make_chaos_payload(tag, lseq + j, kItemBytes, global_seed() + tag);
+                    spans[j] = ByteSpan(bufs[j]);
+                }
+                auto br = app.append_batch(spans);
+                if (!br.status.ok() || br.committed_count != kBatchSize) {
+                    ::_exit(12);
+                }
+                if (!sacrificial) {
+                    for (size_t j = 0; j < kBatchSize; ++j) {
+                        record_ledger_entry(ledger, br.first_sequence + j, tag, lseq + j, bufs[j]);
+                    }
+                } else {
+                    ledger->sacrificial_progress.fetch_add(1, std::memory_order_relaxed);
+                }
+                lseq += kBatchSize;
+            }
+            qr.value().close();
+            ::_exit(0);
+        }
+        CP_VERIFY(pid > 0);
+        return pid;
+    };
+
+    // 3 surviving Batch IPC-FC producer processes
+    pid_t s1 = spawn_batch_proc(601, kSurvivingBatches, false);
+    pid_t s2 = spawn_batch_proc(602, kSurvivingBatches, false);
+    pid_t s3 = spawn_batch_proc(603, kSurvivingBatches, false);
+
+    // kWaves waves x 2 sacrificial Batch IPC-FC producer processes hit with real SIGKILL!
+    std::mt19937_64 rng(global_seed() + 5050);
+    for (size_t wave = 0; wave < kWaves; ++wave) {
+        const uint64_t prev_prog = ledger->sacrificial_progress.load(std::memory_order_relaxed);
+        pid_t v1 = spawn_batch_proc(static_cast<uint32_t>(4000 + wave * 2), 0, true);
+        pid_t v2 = spawn_batch_proc(static_cast<uint32_t>(4001 + wave * 2), 0, true);
+
+        auto wait_start = std::chrono::steady_clock::now();
+        while (ledger->sacrificial_progress.load(std::memory_order_relaxed) == prev_prog &&
+               std::chrono::steady_clock::now() - wait_start < std::chrono::milliseconds(150)) {
+            std::this_thread::sleep_for(std::chrono::microseconds(200));
+        }
+        std::this_thread::sleep_for(std::chrono::microseconds(200 + (rng() % 1800)));
+        ::kill(v1, SIGKILL);
+        std::this_thread::sleep_for(std::chrono::microseconds(100 + (rng() % 500)));
+        ::kill(v2, SIGKILL);
+        int st = 0;
+        ::waitpid(v1, &st, 0);
+        ::waitpid(v2, &st, 0);
+    }
+
+    for (pid_t sp : {s1, s2, s3}) {
+        int st = 0;
+        CP_VERIFY_EQ(::waitpid(sp, &st, 0), sp);
+        CP_VERIFY(WIFEXITED(st));
+        CP_VERIFY_EQ(WEXITSTATUS(st), 0);
+    }
+
+    // Supervisor opens queue and appends 1 final sentinel to recover any trailing EOWNERDEAD.
+    Sequence final_tail = 0;
+    {
+        QueueConfig rw = cfg;
+        rw.open_mode = OpenMode::OpenExisting;
+        auto q_sup = Queue::open(qdir, rw);
+        CP_VERIFY_OK(q_sup);
+        auto fin_app = q_sup.value().create_appender();
+        CP_VERIFY_OK(fin_app);
+        auto fin_buf = make_chaos_payload(9996, 0, sizeof(ChaosPayloadHeader), global_seed());
+        auto s_fin = fin_app.value().append(ByteSpan(fin_buf));
+        CP_VERIFY_OK(s_fin);
+        record_ledger_entry(ledger, s_fin.value(), 9996, 0, fin_buf);
+        final_tail = q_sup.value().tail_sequence();
+        CP_VERIFY(final_tail >= 3 * kSurvivingBatches * kBatchSize + 1);
+    }
+
+    verify_final_queue_and_ledger(qdir, cfg, ledger, final_tail, nullptr);
+}
+
+// 6. P05 Deterministic Case-4 Partial-Batch EOWNERDEAD Recovery Test
+//    Constructs the EXACT mid-Phase-2 SIGKILL state (3 of 8 batch items committed, 5 remaining
+//    in IpcFcSlot::payload while dead Combiner held write_mutex) and proves EOWNERDEAD recovery
+//    completes the exact untouched suffix [done_k..rcount-1] once with zero duplicates/gaps!
+CP_TEST(V04_P05_DeterministicCase4PartialBatchEownerdeadRecovery) {
+    TempDir root("v04_p05_case4_recovery");
+    const auto qdir = root.path() / "queue";
+    const auto ledger_path = root.path() / "case4_ledger.shm";
+    ScopedSharedLedger scoped_ledger(ledger_path);
+    SharedChaosLedger* ledger = scoped_ledger.ledger;
+
+    QueueConfig cfg;
+    cfg.segment_size = 65536;
+    cfg.max_message_size = 2048;
+    cfg.index_spacing = 8;
+    cfg.preheater.enabled = false;
+
+    // Keep supervisor Queue open so control.shm remains live (not cold-start unlinked!).
+    auto q_sup_res = Queue::open(qdir, cfg);
+    CP_VERIFY_OK(q_sup_res);
+    Queue q_sup = std::move(q_sup_res.value());
+
+    constexpr Sequence kInitCount = 5;
+    constexpr uint32_t kBatchCount = 8;
+    constexpr uint32_t kPreCrashCommitted = 3;
+    constexpr size_t kItemLen = 64;
+    constexpr uint32_t kReqGen = 42;
+
+    // Step 1: Append 5 initial records (seq 0..4)
+    {
+        auto app_res = q_sup.create_appender();
+        CP_VERIFY_OK(app_res);
+        for (Sequence i = 0; i < kInitCount; ++i) {
+            auto buf = make_chaos_payload(901, i, kItemLen, global_seed() + 1);
+            auto s = app_res.value().append(ByteSpan(buf));
+            CP_VERIFY_OK(s);
+            CP_VERIFY_EQ(s.value(), i);
+            record_ledger_entry(ledger, i, 901, i, buf);
+        }
+    }
+
+    // Prepare the 8 batch items (seq 5..12) and record all 8 as expected in ledger!
+    std::vector<std::vector<std::byte>> batch_bufs(kBatchCount);
+    uint32_t batch_crcs[detail::kIpcFcMaxBatchItems]{};
+    for (uint32_t j = 0; j < kBatchCount; ++j) {
+        batch_bufs[j] = make_chaos_payload(902, j, kItemLen, global_seed() + 2);
+        batch_crcs[j] = detail::crc32c_software(batch_bufs[j].data(), batch_bufs[j].size());
+        record_ledger_entry(ledger, kInitCount + j, 902, j, batch_bufs[j]);
+    }
+
+    const auto ctrl_path = qdir / "runtime" / "control.shm";
+    const auto seg0_path = qdir / "segments" / detail::segment_filename(0);
+
+    // Step 2: Fork a sacrificial Combiner child that acquires write_mutex, populates
+    // ipc_fc_slots[1] (distinct from slot 0 leased by q_sup) as Pending with result_gen=42,
+    // commits ONLY 3 of 8 records (seq 5,6,7), and gets SIGKILLed while STILL holding write_mutex!
+    pid_t victim = ::fork();
+    if (victim == 0) {
+        int cfd = ::open(ctrl_path.c_str(), O_RDWR | O_CLOEXEC);
+        int sfd = ::open(seg0_path.c_str(), O_RDWR | O_CLOEXEC);
+        if (cfd < 0 || sfd < 0) ::_exit(20);
+        void* cmem = ::mmap(nullptr, sizeof(detail::ControlBlock), PROT_READ | PROT_WRITE,
+                            MAP_SHARED, cfd, 0);
+        void* smem = ::mmap(nullptr, cfg.segment_size, PROT_READ | PROT_WRITE,
+                            MAP_SHARED, sfd, 0);
+        ::close(cfd);
+        ::close(sfd);
+        if (cmem == MAP_FAILED || smem == MAP_FAILED) ::_exit(21);
+
+        auto* cb = static_cast<detail::ControlBlock*>(cmem);
+        auto* seg_base = static_cast<uint8_t*>(smem);
+
+        if (::pthread_mutex_lock(&cb->write_mutex) != 0) ::_exit(22);
+
+        const uint64_t batch_start_off = cb->tail_offset;
+        const Sequence batch_start_seq = cb->published_seq_end;  // == 5
+
+        // Populate ipc_fc_slots[1] CL0 + CL1 + CL2..10 exactly as Batch IPC-FC Phase 1 does!
+        auto& slot = cb->ipc_fc_slots[1];
+        slot.req_gen = kReqGen;
+        slot.payload_len = kBatchCount * kItemLen;
+        slot.precomputed_crc = 0;
+        slot.flags = detail::kIpcFcFlagBatch | detail::kIpcFcFlagUseCrc;
+        slot.owner_pid = ::getpid();
+        slot.item_count = kBatchCount;
+        for (uint32_t j = 0; j < kBatchCount; ++j) {
+            slot.item_lens[j] = static_cast<uint16_t>(kItemLen);
+        }
+        std::memcpy(slot.payload, batch_crcs, kBatchCount * sizeof(uint32_t));
+        uint8_t* dst = slot.payload + detail::kIpcFcBatchHeaderBytes;
+        for (uint32_t j = 0; j < kBatchCount; ++j) {
+            std::memcpy(dst, batch_bufs[j].data(), kItemLen);
+            dst += kItemLen;
+        }
+        slot.result_seg_id = 0;
+        slot.result_offset = batch_start_off;
+        slot.result_count = kBatchCount;
+        std::atomic_ref<uint64_t>(slot.result_seq)
+            .store(batch_start_seq, std::memory_order_relaxed);
+        std::atomic_ref<uint32_t>(slot.result_gen)
+            .store(kReqGen, std::memory_order_release);
+        std::atomic_ref<uint32_t>(slot.state)
+            .store(static_cast<uint32_t>(detail::IpcFcState::Pending), std::memory_order_release);
+
+        // Commit ONLY the first 3 records (seq 5, 6, 7), leaving Rec[8].state_word == Empty(0)!
+        uint64_t off = batch_start_off;
+        for (uint32_t j = 0; j < kPreCrashCommitted; ++j) {
+            const uint64_t padded = (kItemLen + 7ULL) & ~7ULL;
+            const uint64_t total = kRecordHeaderSize + padded;
+            const Sequence seq = batch_start_seq + j;
+            off = detail::Segment::write_and_commit_unchecked(
+                seg_base, off, seq, batch_bufs[j].data(), kItemLen,
+                padded, total, /*use_crc=*/true, batch_crcs[j]);
+        }
+
+        // Signal parent and freeze while STILL holding write_mutex!
+        ledger->exclusive_ready.store(1U, std::memory_order_release);
+        while (true) {
+            ::pause();
+        }
+    }
+    CP_VERIFY(victim > 0);
+
+    auto wait_start = std::chrono::steady_clock::now();
+    while (ledger->exclusive_ready.load(std::memory_order_acquire) == 0U) {
+        CP_VERIFY(std::chrono::steady_clock::now() - wait_start < std::chrono::seconds(5));
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    ::kill(victim, SIGKILL);
+    int wst = 0;
+    CP_VERIFY_EQ(::waitpid(victim, &wst, 0), victim);
+
+    // Step 3: Survivor appends 1 sentinel record -> triggers EOWNERDEAD -> Case-4 recovery!
+    {
+        auto app_res = q_sup.create_appender();
+        CP_VERIFY_OK(app_res);
+        auto sentinel = make_chaos_payload(903, 0, kItemLen, global_seed() + 3);
+        auto s_sent = app_res.value().append(ByteSpan(sentinel));
+        CP_VERIFY_OK(s_sent);
+        // MUST land at seq == 13 (5 initial + 3 pre-crash + 5 Case-4 recovered suffix)!
+        CP_VERIFY_EQ(s_sent.value(), kInitCount + kBatchCount);
+        record_ledger_entry(ledger, s_sent.value(), 903, 0, sentinel);
+    }
+
+    // Step 4: Verify ipc_fc_slots[1].state transitioned to Done!
+    {
+        int cfd = ::open(ctrl_path.c_str(), O_RDONLY | O_CLOEXEC);
+        CP_VERIFY(cfd >= 0);
+        void* cmem = ::mmap(nullptr, sizeof(detail::ControlBlock), PROT_READ, MAP_SHARED, cfd, 0);
+        ::close(cfd);
+        CP_VERIFY(cmem != MAP_FAILED);
+        const auto* cb = static_cast<const detail::ControlBlock*>(cmem);
+        const uint32_t st =
+            std::atomic_ref<uint32_t>(const_cast<uint32_t&>(cb->ipc_fc_slots[1].state))
+                .load(std::memory_order_acquire);
+        CP_VERIFY_EQ(st, static_cast<uint32_t>(detail::IpcFcState::Done));
+        ::munmap(cmem, sizeof(detail::ControlBlock));
+    }
+
+    const Sequence expected_final = kInitCount + kBatchCount + 1;
+    CP_VERIFY_EQ(q_sup.tail_sequence(), expected_final);
+    q_sup.close();
+
+    verify_final_queue_and_ledger(qdir, cfg, ledger, expected_final, nullptr);
+}
+#endif
 
 CP_DEEP_TEST_MAIN()

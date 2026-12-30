@@ -1347,4 +1347,396 @@ CP_TEST(V03_IntraProcessExclusiveAppenderMutualExclusionRollsAndDekkerWakeup) {
     CP_VERIFY_EQ(audit.total_records, expected.size());
 }
 
+// 8. P05 Concurrent Mixed-Size K=4 Tailer::drain() TSan Guard & DrainGuard Early-Stop/Exception
+CP_TEST(V03_P05ConcurrentMixedSizeK4DrainTsanGuardAndDrainGuardSafety) {
+    TempDir dir("v03_p05_k4_drain_tsan");
+    QueueConfig cfg;
+    cfg.segment_size = 65536;  // Forces multiple segment rolls during concurrent drain!
+    cfg.max_message_size = 2048;
+    cfg.index_spacing = 16;
+
+    auto q_res = Queue::open(dir.path(), cfg);
+    CP_VERIFY_OK(q_res);
+    auto& q = q_res.value();
+
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+    constexpr size_t kPhase1 = 120;  // Alternating 256B + 1024B
+    constexpr size_t kPhase2 = 120;  // Alternating 64B + 256B + 512B
+    constexpr size_t kPhase3 = 128;  // Uniform 64B (64) + 256B (64) bursts
+#else
+    constexpr size_t kPhase1 = 240;
+    constexpr size_t kPhase2 = 240;
+    constexpr size_t kPhase3 = 256;
+#endif
+    constexpr size_t kTotal = kPhase1 + kPhase2 + kPhase3;
+
+    auto expected_len_for = [](size_t idx) -> size_t {
+        if (idx < kPhase1) {
+            return (idx % 2 == 0) ? 256U : 1024U;
+        }
+        if (idx < kPhase1 + kPhase2) {
+            const size_t r = (idx - kPhase1) % 3;
+            return (r == 0) ? 64U : (r == 1) ? 256U : 512U;
+        }
+        return ((idx - kPhase1 - kPhase2) < (kPhase3 / 2)) ? 64U : 256U;
+    };
+
+    std::atomic<bool> failed{false};
+    std::mutex err_mu;
+    std::string first_err;
+    auto report_err = [&](const std::string& msg) {
+        std::lock_guard<std::mutex> lk(err_mu);
+        if (!failed.exchange(true)) {
+            first_err = msg;
+        }
+    };
+
+    std::barrier start_bar(3);  // 1 producer + 2 concurrent drain() readers
+    std::vector<std::thread> readers;
+    for (size_t r = 0; r < 2; ++r) {
+        readers.emplace_back([&, r]() {
+            auto tr = q.subscribe(SubscribeOptions::Anonymous(StartPosition::Earliest()));
+            if (!tr) {
+                report_err("subscribe failed");
+                start_bar.arrive_and_wait();
+                return;
+            }
+            auto& tailer = tr.value();
+            start_bar.arrive_and_wait();
+
+            size_t next_idx = 0;
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+            while (next_idx < kTotal && !failed.load(std::memory_order_relaxed)) {
+                auto dr = tailer.drain(
+                    [&](const BorrowedRecord& rec) {
+                        if (rec.sequence != next_idx) {
+                            report_err("seq mismatch on reader " + std::to_string(r));
+                            return;
+                        }
+                        const size_t want_len = expected_len_for(next_idx);
+                        if (rec.size() != want_len) {
+                            report_err("len mismatch at seq " + std::to_string(next_idx));
+                            return;
+                        }
+                        const uint8_t tag = static_cast<uint8_t>((next_idx * 31 + 7) & 0xFFU);
+                        if (static_cast<uint8_t>(rec.payload[0]) != tag ||
+                            static_cast<uint8_t>(rec.payload[want_len - 1]) !=
+                                static_cast<uint8_t>(tag ^ 0x5AU)) {
+                            report_err("payload corruption at seq " + std::to_string(next_idx));
+                            return;
+                        }
+                        ++next_idx;
+                    },
+                    64);
+                if (!dr) {
+                    report_err("drain failed: " + dr.status().to_string());
+                    return;
+                }
+                if (dr.value() == 0) {
+                    if (std::chrono::steady_clock::now() > deadline) {
+                        report_err("reader timed out at " + std::to_string(next_idx));
+                        return;
+                    }
+                    std::this_thread::yield();
+                }
+            }
+        });
+    }
+
+    std::thread producer([&]() {
+        auto app = q.create_appender();
+        if (!app) {
+            report_err("create_appender failed");
+            start_bar.arrive_and_wait();
+            return;
+        }
+        start_bar.arrive_and_wait();
+        std::vector<std::byte> buf(1024);
+        for (size_t i = 0; i < kTotal && !failed.load(std::memory_order_relaxed); ++i) {
+            const size_t len = expected_len_for(i);
+            const uint8_t tag = static_cast<uint8_t>((i * 31 + 7) & 0xFFU);
+            std::memset(buf.data(), tag, len);
+            buf[len - 1] = static_cast<std::byte>(tag ^ 0x5AU);
+            auto s = app.value().append(ByteSpan(buf.data(), len));
+            if (!s || s.value() != i) {
+                report_err("append failed at " + std::to_string(i));
+                return;
+            }
+        }
+    });
+
+    producer.join();
+    for (auto& th : readers) th.join();
+    if (failed.load()) {
+        throw TestFailure(first_err);
+    }
+    CP_VERIFY(count_segment_files(dir.path()) >= 3ULL);
+
+    // DrainGuard early-stop & exception safety specifically inside uniform K=4 64B/256B bursts!
+    const Sequence kUniformStart = kPhase1 + kPhase2;
+    auto td = q.subscribe(SubscribeOptions::Anonymous(StartPosition::AtSequence(kUniformStart)));
+    CP_VERIFY_OK(td);
+
+    // Early-stop at item 5 inside a 16-item K=4 mini-batch (64B uniform burst)
+    size_t early_cnt = 0;
+    auto es = td.value().drain(
+        [&](const BorrowedRecord& rec) -> bool {
+            CP_VERIFY_EQ(rec.sequence, kUniformStart + early_cnt);
+            CP_VERIFY_EQ(rec.size(), 64ULL);
+            ++early_cnt;
+            return early_cnt < 5;
+        },
+        32);
+    CP_VERIFY_OK(es);
+    CP_VERIFY_EQ(es.value(), 5ULL);
+    CP_VERIFY_EQ(td.value().next_sequence(), kUniformStart + 5ULL);
+
+    // Exception thrown at item 7 inside a 16-item K=4 mini-batch -> exact 7 items committed!
+    struct K4DrainExc {};
+    size_t before_throw = 0;
+    bool caught = false;
+    try {
+        (void)td.value().drain(
+            [&](const BorrowedRecord& rec) {
+                CP_VERIFY_EQ(rec.sequence, kUniformStart + 5ULL + before_throw);
+                if (before_throw == 7) {
+                    throw K4DrainExc{};
+                }
+                ++before_throw;
+            },
+            32);
+    } catch (const K4DrainExc&) {
+        caught = true;
+    }
+    CP_VERIFY(caught);
+    CP_VERIFY_EQ(before_throw, 7ULL);
+    CP_VERIFY_EQ(td.value().next_sequence(), kUniformStart + 12ULL);
+
+    // Resume cleanly through remaining 64B & 256B K=4 bursts to end!
+    Sequence cur = kUniformStart + 12ULL;
+    while (cur < kTotal) {
+        auto dr = td.value().drain(
+            [&](const BorrowedRecord& rec) {
+                CP_VERIFY_EQ(rec.sequence, cur);
+                CP_VERIFY_EQ(rec.size(), expected_len_for(cur));
+                ++cur;
+            },
+            64);
+        CP_VERIFY_OK(dr);
+        CP_VERIFY(dr.value() > 0);
+    }
+    CP_VERIFY_EQ(cur, kTotal);
+}
+
+// 9. P05 Adaptive Keep-Warm Futex Decay & WaitStrategyConfig Modes
+CP_TEST(V03_P05AdaptiveKeepWarmFutexDecayAndConfigModes) {
+    TempDir dir("v03_p05_keepwarm_futex");
+    QueueConfig cfg;
+    cfg.segment_size = 65536;
+    cfg.max_message_size = 256;
+
+    auto q_res = Queue::open(dir.path(), cfg);
+    CP_VERIFY_OK(q_res);
+    auto& q = q_res.value();
+
+    // Part A: Default adaptive keep-warm (futex_timeout_us=0, window=50ms, interval=500us)
+    // Tests both active keep-warm bursts (5ms gaps) AND post-window deep-sleep wakeup (110ms gap)!
+    {
+        auto opt = SubscribeOptions::Anonymous(StartPosition::Earliest());
+        opt.wait_strategy.type = WaitStrategyType::Hybrid;
+        opt.wait_strategy.futex_timeout_us = 0;
+        opt.wait_strategy.futex_keepwarm_window_ms = 50;
+        opt.wait_strategy.futex_keepwarm_interval_us = 500;
+        auto tr = q.subscribe(opt);
+        CP_VERIFY_OK(tr);
+
+        constexpr size_t kKeepWarmMsgs = 5;
+        constexpr size_t kDeepSleepMsgs = 2;
+        constexpr size_t kTotalA = kKeepWarmMsgs + kDeepSleepMsgs;
+        std::atomic<bool> ok{true};
+        std::barrier bar(2);
+
+        std::thread reader([&]() {
+            bar.arrive_and_wait();
+            for (Sequence i = 0; i < kTotalA; ++i) {
+                auto v = tr.value().poll_wait(std::chrono::seconds(5));
+                if (!v.ok() || v.value().sequence() != i) {
+                    ok.store(false);
+                    return;
+                }
+                v.value().advance();
+            }
+        });
+
+        auto app = q.create_appender();
+        CP_VERIFY_OK(app);
+        bar.arrive_and_wait();
+
+        for (size_t i = 0; i < kKeepWarmMsgs; ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            CP_VERIFY_OK(app.value().append("kw-" + std::to_string(i)));
+        }
+        // Sleep > 50ms keep-warm window + exponential decay (~32ms) so reader enters unbounded futex!
+        std::this_thread::sleep_for(std::chrono::milliseconds(110));
+        for (size_t i = 0; i < kDeepSleepMsgs; ++i) {
+            CP_VERIFY_OK(app.value().append("deep-" + std::to_string(i)));
+        }
+        reader.join();
+        CP_VERIFY(ok.load());
+    }
+
+    // Part B: Immediate deep sleep (futex_keepwarm_window_ms=0) & static bounded timeout (2000us)
+    {
+        const Sequence base_seq = q.tail_sequence();
+        auto opt_imm = SubscribeOptions::Anonymous(StartPosition::AtSequence(base_seq));
+        opt_imm.wait_strategy.type = WaitStrategyType::Hybrid;
+        opt_imm.wait_strategy.futex_timeout_us = 0;
+        opt_imm.wait_strategy.futex_keepwarm_window_ms = 0;
+
+        auto opt_static = SubscribeOptions::Anonymous(StartPosition::AtSequence(base_seq));
+        opt_static.wait_strategy.type = WaitStrategyType::Hybrid;
+        opt_static.wait_strategy.futex_timeout_us = 2000;
+
+        auto t_imm = q.subscribe(opt_imm);
+        auto t_static = q.subscribe(opt_static);
+        CP_VERIFY_OK(t_imm);
+        CP_VERIFY_OK(t_static);
+
+        std::atomic<bool> ok{true};
+        std::barrier bar(3);
+        auto run_reader = [&](Tailer& t) {
+            bar.arrive_and_wait();
+            for (Sequence k = 0; k < 4; ++k) {
+                auto v = t.poll_wait(std::chrono::seconds(5));
+                if (!v.ok() || v.value().sequence() != base_seq + k) {
+                    ok.store(false);
+                    return;
+                }
+                v.value().advance();
+            }
+        };
+        std::thread r1(run_reader, std::ref(t_imm.value()));
+        std::thread r2(run_reader, std::ref(t_static.value()));
+
+        auto app = q.create_appender();
+        CP_VERIFY_OK(app);
+        bar.arrive_and_wait();
+        for (size_t k = 0; k < 4; ++k) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            CP_VERIFY_OK(app.value().append("mode-" + std::to_string(k)));
+        }
+        r1.join();
+        r2.join();
+        CP_VERIFY(ok.load());
+    }
+}
+
+// 10. P05 ExclusiveAppender + MEMBARRIER Dekker Multi-Reader Wakeup Stress (0 Lost Wakeups)
+CP_TEST(V03_P05ExclusiveAppenderMembarrierDekkerMultiReaderWakeupStress) {
+    TempDir dir("v03_p05_excl_membarrier_stress");
+    QueueConfig cfg;
+    cfg.segment_size = 65536;
+    cfg.max_message_size = 512;
+
+    auto q_res = Queue::open(dir.path(), cfg);
+    CP_VERIFY_OK(q_res);
+    auto& q = q_res.value();
+
+    auto excl_res = q.create_exclusive_appender();
+    CP_VERIFY_OK(excl_res);
+    auto& excl = excl_res.value();
+
+    constexpr size_t kReaders = 4;
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+    constexpr size_t kOps = 80;
+#else
+    constexpr size_t kOps = 150;
+#endif
+    std::atomic<uint64_t> expected_total{0};
+    std::atomic<bool> prod_done{false};
+    std::atomic<bool> ok{true};
+    std::barrier bar(static_cast<std::ptrdiff_t>(kReaders + 1));
+
+    std::vector<std::thread> readers;
+    for (size_t r = 0; r < kReaders; ++r) {
+        readers.emplace_back([&, r]() {
+            auto opt = SubscribeOptions::Anonymous(StartPosition::Earliest());
+            opt.wait_strategy.type =
+                (r < 2) ? WaitStrategyType::Futex : WaitStrategyType::Hybrid;
+            opt.wait_strategy.futex_timeout_us = 0;  // Unbounded futex -> relies on Dekker wakeup!
+            opt.wait_strategy.spin_iterations = 16;
+            opt.wait_strategy.yield_iterations = 8;
+            auto tr = q.subscribe(opt);
+            bar.arrive_and_wait();
+            if (!tr) {
+                ok.store(false);
+                return;
+            }
+            Sequence next_seq = 0;
+            while (true) {
+                auto v = tr.value().poll_wait(std::chrono::seconds(5));
+                if (!v.ok()) {
+                    ok.store(false);
+                    return;
+                }
+                if (v.value().sequence() != next_seq) {
+                    ok.store(false);
+                    return;
+                }
+                v.value().advance();
+                ++next_seq;
+                if (prod_done.load(std::memory_order_acquire) &&
+                    next_seq == expected_total.load(std::memory_order_acquire)) {
+                    break;
+                }
+            }
+        });
+    }
+
+    bar.arrive_and_wait();
+    std::mt19937_64 rng(global_seed() ^ 0x4D454D42415252ULL);
+    uint64_t total = 0;
+    for (size_t i = 0; i < kOps; ++i) {
+        if (i % 25 == 24) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(6));
+        } else if (i % 3 == 0) {
+            std::this_thread::sleep_for(std::chrono::microseconds(20 + (rng() % 200)));
+        }
+#if CHRONICLEPULSE_ENABLE_BATCH
+        if (i % 7 == 0) {
+            std::string a = "mb-b0-" + std::to_string(i);
+            std::string b = "mb-b1-" + std::to_string(i);
+            ByteSpan spans[2] = {
+                ByteSpan(reinterpret_cast<const std::byte*>(a.data()), a.size()),
+                ByteSpan(reinterpret_cast<const std::byte*>(b.data()), b.size()),
+            };
+            auto br = excl.append_batch(spans);
+            CP_VERIFY(br.status.ok());
+            CP_VERIFY_EQ(br.committed_count, 2ULL);
+            total += 2;
+            continue;
+        }
+#endif
+        if (i % 5 == 0) {
+            std::string msg = "mb-rsv-" + std::to_string(i);
+            auto rsv = excl.reserve(msg.size());
+            CP_VERIFY_OK(rsv);
+            std::memcpy(rsv.value().buffer().data(), msg.data(), msg.size());
+            CP_VERIFY_OK(rsv.value().commit());
+            ++total;
+        } else {
+            CP_VERIFY_OK(excl.append("mb-app-" + std::to_string(i)));
+            ++total;
+        }
+    }
+
+    const uint64_t final_total = total + 1;
+    expected_total.store(final_total, std::memory_order_release);
+    prod_done.store(true, std::memory_order_release);
+    CP_VERIFY_OK(excl.append("mb-final"));
+
+    for (auto& th : readers) th.join();
+    CP_VERIFY(ok.load());
+}
+
 CP_DEEP_TEST_MAIN()

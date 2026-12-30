@@ -477,4 +477,136 @@ CP_TEST(V01_CopyAndCrc32cPaddedExhaustiveDifferentialAndGuardCheck) {
     }
 }
 
+// 8. P05 Exhaustive Differential Verification of detail::crc32c_hot_l1 (Dual-Port 1KiB..9KiB)
+//    and detail::copy_and_crc32c_inline (0..64B inline scalar + >64B delegated VPCLMUL)
+CP_TEST(V01_P05DualPortCrc32cHotL1AndCopyInlineDifferential) {
+    constexpr size_t kMaxHotLen = 9000;
+    constexpr size_t kMaxCopyLen = 4096;
+    constexpr size_t kGuard = 16;
+    constexpr uint8_t kLeadGuard = 0xA5U;
+    constexpr uint8_t kTrailGuard = 0x5AU;
+    constexpr uint8_t kPoison = 0xCCU;
+
+    std::vector<uint8_t> master(kMaxHotLen + 64);
+    std::vector<uint8_t> dst_buf(kMaxCopyLen + 128);
+    std::mt19937_64 rng(global_seed() ^ 0x9988776655443322ULL);
+    for (auto& b : master) {
+        b = static_cast<uint8_t>(rng() & 0xFFU);
+    }
+
+    // A. detail::crc32c_hot_l1(): RFC 3720 + empty/null + exhaustive 0..9000 B (align 0 & 7)
+    const char* ietf_vec = "123456789";
+    CP_VERIFY_EQ(detail::crc32c_hot_l1(ietf_vec, 9), 0xE3069283U);
+    CP_VERIFY_EQ(detail::crc32c_hot_l1(nullptr, 0), 0U);
+    CP_VERIFY_EQ(detail::crc32c_hot_l1(nullptr, 0, 0xCAFEBABEU), 0xCAFEBABEU);
+
+    for (size_t align : {size_t{0}, size_t{7}}) {
+        const uint8_t* p = master.data() + align;
+        uint32_t sw = 0U;
+        for (size_t len = 0; len <= kMaxHotLen; ++len) {
+            if (len > 0) {
+                sw = detail::crc32c_software(p + len - 1, 1, sw);
+            }
+            const uint32_t got = detail::crc32c_hot_l1(p, len, 0U);
+            if (got != sw) {
+                CP_SCOPED_TRACE("crc32c_hot_l1 mismatch align=" << align << " len=" << len);
+                CP_VERIFY_EQ(got, sw);
+            }
+        }
+    }
+
+    // All 16 alignments x Dual-Port 1KiB/2KiB/4KiB/8KiB boundaries x non-zero init values
+    const size_t kHotLens[] = {
+        0, 1, 7, 8, 15, 16, 31, 32, 63, 64, 65, 127, 128, 255, 256, 511, 512,
+        1023, 1024, 1025, 1536, 2047, 2048, 2049, 3072, 4095, 4096, 4097,
+        5120, 8191, 8192, 8193, 9000
+    };
+    const uint32_t kInits[] = {0U, 1U, 0x12345678U, 0xFFFFFFFFU};
+    for (size_t align = 0; align < 16; ++align) {
+        const uint8_t* p = master.data() + align;
+        for (size_t len : kHotLens) {
+            for (uint32_t init : kInits) {
+                CP_VERIFY_EQ(detail::crc32c_hot_l1(p, len, init),
+                             detail::crc32c_software(p, len, init));
+            }
+        }
+    }
+
+    // B. detail::copy_and_crc32c_inline(): guard sentinels, zero-pad, 0..4096 B x alignments
+    auto verify_copy_inline = [&](size_t src_align, size_t dst_align, size_t len, uint32_t sw) {
+        const size_t padded_len = (len + 7ULL) & ~7ULL;
+        const uint8_t* src = master.data() + src_align;
+        uint8_t* base = dst_buf.data() + kGuard + dst_align;
+
+        std::memset(base - kGuard, kLeadGuard, kGuard);
+        std::memset(base, kPoison, padded_len);
+        std::memset(base + padded_len, kTrailGuard, kGuard);
+
+        const uint32_t got = detail::copy_and_crc32c_inline(base, src, len, padded_len);
+        if (got != sw) {
+            CP_SCOPED_TRACE("copy_and_crc32c_inline CRC mismatch len=" << len
+                            << " src_align=" << src_align << " dst_align=" << dst_align);
+            CP_VERIFY_EQ(got, sw);
+        }
+        if (len > 0 && std::memcmp(base, src, len) != 0) {
+            CP_VERIFY(false);
+        }
+        for (size_t pad = len; pad < padded_len; ++pad) {
+            CP_VERIFY_EQ(static_cast<unsigned>(base[pad]), 0U);
+        }
+        for (size_t g = 0; g < kGuard; ++g) {
+            CP_VERIFY_EQ(static_cast<unsigned>(
+                             base[-static_cast<ptrdiff_t>(kGuard) + static_cast<ptrdiff_t>(g)]),
+                         static_cast<unsigned>(kLeadGuard));
+            CP_VERIFY_EQ(static_cast<unsigned>(base[padded_len + g]),
+                         static_cast<unsigned>(kTrailGuard));
+        }
+    };
+
+    // Empty/null and RFC 3720 checks
+    {
+        uint8_t buf[64];
+        std::memset(buf, kPoison, sizeof(buf));
+        CP_VERIFY_EQ(detail::copy_and_crc32c_inline(buf + 16, nullptr, 0, 0), 0U);
+        CP_VERIFY_EQ(static_cast<unsigned>(buf[16]), static_cast<unsigned>(kPoison));
+        CP_VERIFY_EQ(detail::copy_and_crc32c_inline(buf + 16, nullptr, 0, 8), 0U);
+        for (size_t i = 0; i < 8; ++i) {
+            CP_VERIFY_EQ(static_cast<unsigned>(buf[16 + i]), 0U);
+        }
+        std::memset(buf, kPoison, sizeof(buf));
+        CP_VERIFY_EQ(detail::copy_and_crc32c_inline(buf + 16, ietf_vec, 9, 16), 0xE3069283U);
+        CP_VERIFY_EQ(std::memcmp(buf + 16, ietf_vec, 9), 0);
+        for (size_t i = 9; i < 16; ++i) {
+            CP_VERIFY_EQ(static_cast<unsigned>(buf[16 + i]), 0U);
+        }
+    }
+
+    // Exhaustive 0..4096 B across 4 paired alignments (covers 0..64B inline + 65..4096B VPCLMUL)
+    for (size_t a : {size_t{0}, size_t{1}, size_t{5}, size_t{13}}) {
+        const size_t dst_align = (a * 3 + 5) & 15U;
+        const uint8_t* p = master.data() + a;
+        uint32_t sw = 0U;
+        for (size_t len = 0; len <= kMaxCopyLen; ++len) {
+            if (len > 0) {
+                sw = detail::crc32c_software(p + len - 1, 1, sw);
+            }
+            verify_copy_inline(a, dst_align, len, sw);
+        }
+    }
+
+    // Full 16 x 16 (src_align, dst_align) cross-product on key inline/SIMD cutover lengths
+    const size_t kInlineCrossLens[] = {
+        0, 1, 2, 3, 4, 7, 8, 9, 15, 16, 31, 32, 33, 63, 64, 65,
+        127, 128, 255, 256, 1024, 2048, 4096
+    };
+    for (size_t src_align = 0; src_align < 16; ++src_align) {
+        for (size_t len : kInlineCrossLens) {
+            const uint32_t sw = detail::crc32c_software(master.data() + src_align, len, 0U);
+            for (size_t dst_align = 0; dst_align < 16; ++dst_align) {
+                verify_copy_inline(src_align, dst_align, len, sw);
+            }
+        }
+    }
+}
+
 CP_DEEP_TEST_MAIN()
