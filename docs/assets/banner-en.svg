@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 330" width="1240" height="330" role="img" aria-label="ChroniclePulse Persistent MPMC Broadcast Queue Banner">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 356" width="1240" height="356" role="img" aria-label="ChroniclePulse P05 Persistent MPMC Broadcast Queue Banner">
   <defs>
     <clipPath id="bannerClip">
-      <rect x="1" y="1" width="1238" height="328" rx="15"/>
+      <rect x="1" y="1" width="1238" height="354" rx="15"/>
     </clipPath>
     <pattern id="paperDots" width="18" height="18" patternUnits="userSpaceOnUse">
       <circle cx="9" cy="9" r="1.05" fill="#CBD5E1" fill-opacity="0.55"/>
@@ -14,12 +14,12 @@
   </defs>
 
   <!-- Pure paper-white outer card background -->
-  <rect x="1" y="1" width="1238" height="328" rx="15" fill="#FFFFFF"/>
+  <rect x="1" y="1" width="1238" height="354" rx="15" fill="#FFFFFF"/>
 
   <!-- Subtle pale academic dot-matrix tint on left -->
   <g clip-path="url(#bannerClip)">
-    <rect x="1" y="6" width="750" height="323" fill="url(#paperDots)"/>
-    <rect x="1" y="6" width="750" height="323" fill="url(#dotFade)"/>
+    <rect x="1" y="6" width="748" height="349" fill="url(#paperDots)"/>
+    <rect x="1" y="6" width="748" height="349" fill="url(#dotFade)"/>
   </g>
 
   <!-- Top multi-segment academic pastel accent bar -->
@@ -31,18 +31,18 @@
   </g>
 
   <!-- Crisp outer border stroke on top -->
-  <rect x="1" y="1" width="1238" height="328" rx="15" fill="none" stroke="#CBD5E1" stroke-width="1.5"/>
+  <rect x="1" y="1" width="1238" height="354" rx="15" fill="none" stroke="#CBD5E1" stroke-width="1.5"/>
 
   <!-- Top status pill -->
   <g transform="translate(36, 26)">
-    <rect x="0" y="0" width="442" height="26" rx="13" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.4"/>
+    <rect x="0" y="0" width="418" height="26" rx="13" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.4"/>
     <circle cx="15" cy="13" r="5" fill="#4A8B3C"/>
     <path d="M 12.6 13.1 L 14.3 14.8 L 17.6 11.4" fill="none" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-    <text x="28.0" y="17.2" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.6" font-weight="700" fill="#2B6B20" letter-spacing="0.2">MAIN INTEGRATED (M0–M7 + P03 + P04) · ZERO DEPENDENCIES · C++20/23</text>
+    <text x="28.0" y="17.2" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.4" font-weight="700" fill="#2B6B20" letter-spacing="0.2">M0–M7 + P03–P05 VERIFIED · ZERO DEPENDENCIES · C++20/23</text>
   </g>
 
   <!-- Vector Pulse Emblem + Editorial Title -->
-  <g transform="translate(36, 68)">
+  <g transform="translate(36, 72)">
     <rect x="3" y="3" width="58" height="58" rx="12" fill="#F5FAFF" stroke="#3B77B6" stroke-width="1.0" stroke-opacity="0.45"/>
     <rect x="0" y="0" width="58" height="58" rx="12" fill="#EAF3FC" stroke="#3B77B6" stroke-width="1.8"/>
     <line x1="8" y1="30" x2="50" y2="30" stroke="#BFDBFE" stroke-width="1.0" stroke-dasharray="2,2"/>
@@ -50,117 +50,124 @@
     <path d="M 9 30 L 18 30 L 23.5 14 L 29.5 44 L 35.5 22 L 40 30 L 49 30" fill="none" stroke="#2B6B20" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round"/>
     <circle cx="23.5" cy="14" r="2.7" fill="#D46A43"/>
     <circle cx="49" cy="30" r="2.7" fill="#1C548E"/>
-    <text x="74.0" y="41.0" font-family="&#x27;Georgia&#x27;, &#x27;Liberation Serif&#x27;, &#x27;DejaVu Serif&#x27;, serif" font-size="42" font-weight="700" fill="#0F172A" letter-spacing="-0.4">ChroniclePulse</text>
-    <rect x="372" y="15" width="90" height="22" rx="6" fill="#F6F7F9" stroke="#CBD5E1" stroke-width="1.1"/>
-    <text x="417.0" y="29.8" font-family="&#x27;DejaVu Sans Mono&#x27;, &#x27;Liberation Mono&#x27;, monospace" font-size="9.4" font-weight="700" fill="#475569" text-anchor="middle">SPEC-V1 · P04</text>
+    <text x="74.0" y="41.0" font-family="'Georgia', 'Liberation Serif', 'DejaVu Serif', serif" font-size="42" font-weight="700" fill="#0F172A" letter-spacing="-0.4">ChroniclePulse</text>
+    <rect x="372" y="15" width="90" height="22" rx="6" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.15"/>
+    <text x="417.0" y="29.8" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="9.4" font-weight="700" fill="#2B6B20" text-anchor="middle">SPEC-V1 · P05</text>
   </g>
 
   <!-- Concise Subtitle -->
-  <text x="36.0" y="152.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="12.9" font-weight="500" fill="#1E293B">Zero-Dependency Linux C++20/23 Persistent MPMC Broadcast Queue · 2-Level H-FC &amp; Sub-µs IPC</text>
+  <text x="36.0" y="158.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="12.6" font-weight="500" fill="#1E293B">Zero-Dependency Linux C++20/23 Persistent MPMC Broadcast Queue · 2-Phase Commit &amp; Batch IPC-FC</text>
 
   <!-- Editorial Hairline Divider with Pulse Glyph -->
-  <path d="M 36 172 L 350 172 L 358 164 L 366 180 L 373 168 L 379 172 L 738 172" fill="none" stroke="#CBD5E1" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M 350 172 L 358 164 L 366 180 L 373 168 L 379 172" fill="none" stroke="#4A8B3C" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 36 186 L 350 186 L 358 178 L 366 194 L 373 182 L 379 186 L 736 186" fill="none" stroke="#CBD5E1" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 350 186 L 358 178 L 366 194 L 373 182 L 379 186" fill="none" stroke="#4A8B3C" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
 
   <!-- Segmented Log Strip Header -->
-  <text x="36.0" y="195.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.2" font-weight="700" fill="#64748B" letter-spacing="0.4">PERSISTENT MMAP SEGMENTED LOG (SPEC-V1 ZERO-COPY BINARY PROTOCOL)</text>
+  <text x="36.0" y="214.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.2" font-weight="700" fill="#64748B" letter-spacing="0.35">PERSISTENT MMAP SEGMENTED LOG (SPEC-V1 ZERO-COPY BINARY PROTOCOL · P05)</text>
 
   <!-- 3 Layered Academic Segmented-Log Cards -->
-  <g transform="translate(36, 206)">
-    <rect x="6" y="6" width="206" height="78" rx="9" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.1" stroke-opacity="0.55"/>
-    <rect x="3" y="3" width="206" height="78" rx="9" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2" stroke-opacity="0.8"/>
-    <rect x="0" y="0" width="206" height="78" rx="9" fill="#F6F7F9" stroke="#94A3B8" stroke-width="1.7"/>
-    
-      <rect x="11" y="13" width="22" height="26" rx="3" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.3"/>
-      <line x1="15.5" y1="20" x2="28.5" y2="20" stroke="#94A3B8" stroke-width="1.4" stroke-linecap="round"/>
-      <line x1="15.5" y1="25" x2="25.5" y2="25" stroke="#94A3B8" stroke-width="1.4" stroke-linecap="round"/>
-      <rect x="21" y="29" width="9" height="7" rx="1.5" fill="#64748B"/>
-      <path d="M 23 29 V 27.2 A 2.5 2.5 0 0 1 28 27.2 V 29" fill="none" stroke="#64748B" stroke-width="1.3"/>
-    <text x="42.0" y="23.0" font-family="&#x27;DejaVu Sans Mono&#x27;, &#x27;Liberation Mono&#x27;, monospace" font-size="12.0" font-weight="700" fill="#0F172A">seg_0000.cpq</text>
-    <rect x="42" y="30" width="152" height="19" rx="5" fill="#E2E8F0" stroke="#94A3B8" stroke-width="1.0"/>
-    <text x="118.0" y="43.2" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.3" font-weight="700" fill="#475569" text-anchor="middle">Sealed</text>
-    <text x="11.0" y="67.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.6" font-weight="500" fill="#475569">CRC32C · Sparse .idx</text>
+  <g transform="translate(36, 230)">
+    <rect x="6" y="6" width="206" height="86" rx="9" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.1" stroke-opacity="0.55"/>
+    <rect x="3" y="3" width="206" height="86" rx="9" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2" stroke-opacity="0.8"/>
+    <rect x="0" y="0" width="206" height="86" rx="9" fill="#F6F7F9" stroke="#94A3B8" stroke-width="1.7"/>
+    <rect x="11" y="15" width="22" height="26" rx="3" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.3"/>
+    <line x1="15.5" y1="22" x2="28.5" y2="22" stroke="#94A3B8" stroke-width="1.4" stroke-linecap="round"/>
+    <line x1="15.5" y1="27" x2="25.5" y2="27" stroke="#94A3B8" stroke-width="1.4" stroke-linecap="round"/>
+    <rect x="21" y="31" width="9" height="7" rx="1.5" fill="#64748B"/>
+    <path d="M 23 31 V 29.2 A 2.5 2.5 0 0 1 28 29.2 V 31" fill="none" stroke="#64748B" stroke-width="1.3"/>
+    <text x="42.0" y="25.0" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="12.0" font-weight="700" fill="#0F172A">seg_0000.cpq</text>
+    <rect x="42" y="32" width="152" height="20" rx="5" fill="#E2E8F0" stroke="#94A3B8" stroke-width="1.0"/>
+    <text x="118.0" y="45.8" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.2" font-weight="700" fill="#475569" text-anchor="middle">Sealed · Read-Only</text>
+    <text x="11.0" y="73.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.6" font-weight="500" fill="#475569">CRC32C · 140.1M/s Replay</text>
   </g>
-  <path d="M 253.0 245.0 L 268.0 245.0 M 263.0 240.5 L 268.0 245.0 L 263.0 249.5" fill="none" stroke="#94A3B8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-  <g transform="translate(274, 206)">
-    <rect x="6" y="6" width="214" height="78" rx="9" fill="#F6FBF4" stroke="#4A8B3C" stroke-width="1.1" stroke-opacity="0.55"/>
-    <rect x="3" y="3" width="214" height="78" rx="9" fill="#F6FBF4" stroke="#4A8B3C" stroke-width="1.2" stroke-opacity="0.8"/>
-    <rect x="0" y="0" width="214" height="78" rx="9" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.7"/>
-    
-      <rect x="11" y="13" width="22" height="26" rx="4" fill="#FFFFFF" stroke="#4A8B3C" stroke-width="1.3"/>
-      <path d="M 23.5 17.5 L 16.5 26.5 H 21.8 L 20.5 34.5 L 27.5 25.0 H 22.3 Z" fill="#4A8B3C"/>
-    <text x="42.0" y="23.0" font-family="&#x27;DejaVu Sans Mono&#x27;, &#x27;Liberation Mono&#x27;, monospace" font-size="12.0" font-weight="700" fill="#0F172A">seg_0001.cpq</text>
-    <rect x="42" y="30" width="160" height="19" rx="5" fill="#FFFFFF" stroke="#4A8B3C" stroke-width="1.0"/>
-    <text x="122.0" y="43.2" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.3" font-weight="700" fill="#2B6B20" text-anchor="middle">1-RFO Active</text>
-    <text x="11.0" y="67.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.6" font-weight="500" fill="#475569">112B Segment · 32B Burst</text>
+  <path d="M 253.0 273.0 L 268.0 273.0 M 263.0 268.5 L 268.0 273.0 L 263.0 277.5" fill="none" stroke="#94A3B8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <g transform="translate(274, 230)">
+    <rect x="6" y="6" width="214" height="86" rx="9" fill="#F6FBF4" stroke="#4A8B3C" stroke-width="1.1" stroke-opacity="0.55"/>
+    <rect x="3" y="3" width="214" height="86" rx="9" fill="#F6FBF4" stroke="#4A8B3C" stroke-width="1.2" stroke-opacity="0.8"/>
+    <rect x="0" y="0" width="214" height="86" rx="9" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.7"/>
+    <rect x="11" y="15" width="22" height="26" rx="4" fill="#FFFFFF" stroke="#4A8B3C" stroke-width="1.3"/>
+    <path d="M 23.5 19.5 L 16.5 28.5 H 21.8 L 20.5 36.5 L 27.5 27.0 H 22.3 Z" fill="#4A8B3C"/>
+    <text x="42.0" y="25.0" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="12.0" font-weight="700" fill="#0F172A">seg_0001.cpq</text>
+    <rect x="42" y="32" width="160" height="20" rx="5" fill="#FFFFFF" stroke="#4A8B3C" stroke-width="1.0"/>
+    <text x="122.0" y="45.8" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.2" font-weight="700" fill="#2B6B20" text-anchor="middle">2-Phase Active</text>
+    <text x="11.0" y="73.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.6" font-weight="500" fill="#475569">112B Segment · Batch IPC-FC</text>
   </g>
-  <path d="M 499.0 245.0 L 514.0 245.0 M 509.0 240.5 L 514.0 245.0 L 509.0 249.5" fill="none" stroke="#4A8B3C" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-  <g transform="translate(520, 206)">
-    <rect x="6" y="6" width="214" height="78" rx="9" fill="#F5FAFF" stroke="#3B77B6" stroke-width="1.1" stroke-opacity="0.55"/>
-    <rect x="3" y="3" width="214" height="78" rx="9" fill="#F5FAFF" stroke="#3B77B6" stroke-width="1.2" stroke-opacity="0.8"/>
-    <rect x="0" y="0" width="214" height="78" rx="9" fill="#EAF3FC" stroke="#3B77B6" stroke-width="1.7"/>
-    
-      <rect x="11" y="13" width="22" height="26" rx="4" fill="#FFFFFF" stroke="#3B77B6" stroke-width="1.3"/>
-      <line x1="15" y1="19.5" x2="29" y2="19.5" stroke="#3B77B6" stroke-width="1.8" stroke-linecap="round"/>
-      <line x1="15" y1="24.0" x2="29" y2="24.0" stroke="#3B77B6" stroke-width="1.8" stroke-linecap="round"/>
-      <line x1="15" y1="28.5" x2="29" y2="28.5" stroke="#3B77B6" stroke-width="1.8" stroke-linecap="round"/>
-      <line x1="15" y1="33.0" x2="25" y2="33.0" stroke="#93C5FD" stroke-width="1.8" stroke-linecap="round"/>
-    <text x="42.0" y="23.0" font-family="&#x27;DejaVu Sans Mono&#x27;, &#x27;Liberation Mono&#x27;, monospace" font-size="12.0" font-weight="700" fill="#0F172A">seg_0002.cpq</text>
-    <rect x="42" y="30" width="160" height="19" rx="5" fill="#FFFFFF" stroke="#3B77B6" stroke-width="1.0"/>
-    <text x="122.0" y="43.2" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.3" font-weight="700" fill="#1C548E" text-anchor="middle">4-Lane Preheated</text>
-    <text x="11.0" y="67.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.6" font-weight="500" fill="#475569">MADV_POPULATE · 5.25G/s</text>
+  <path d="M 499.0 273.0 L 514.0 273.0 M 509.0 268.5 L 514.0 273.0 L 509.0 277.5" fill="none" stroke="#4A8B3C" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <g transform="translate(520, 230)">
+    <rect x="6" y="6" width="214" height="86" rx="9" fill="#F5FAFF" stroke="#3B77B6" stroke-width="1.1" stroke-opacity="0.55"/>
+    <rect x="3" y="3" width="214" height="86" rx="9" fill="#F5FAFF" stroke="#3B77B6" stroke-width="1.2" stroke-opacity="0.8"/>
+    <rect x="0" y="0" width="214" height="86" rx="9" fill="#EAF3FC" stroke="#3B77B6" stroke-width="1.7"/>
+    <rect x="11" y="15" width="22" height="26" rx="4" fill="#FFFFFF" stroke="#3B77B6" stroke-width="1.3"/>
+    <line x1="15" y1="21.5" x2="29" y2="21.5" stroke="#3B77B6" stroke-width="1.8" stroke-linecap="round"/>
+    <line x1="15" y1="26.0" x2="29" y2="26.0" stroke="#3B77B6" stroke-width="1.8" stroke-linecap="round"/>
+    <line x1="15" y1="30.5" x2="29" y2="30.5" stroke="#3B77B6" stroke-width="1.8" stroke-linecap="round"/>
+    <line x1="15" y1="35.0" x2="25" y2="35.0" stroke="#93C5FD" stroke-width="1.8" stroke-linecap="round"/>
+    <text x="42.0" y="25.0" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="12.0" font-weight="700" fill="#0F172A">seg_0002.cpq</text>
+    <rect x="42" y="32" width="160" height="20" rx="5" fill="#FFFFFF" stroke="#3B77B6" stroke-width="1.0"/>
+    <text x="122.0" y="45.8" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.2" font-weight="700" fill="#1C548E" text-anchor="middle">Adaptive Preheat</text>
+    <text x="11.0" y="73.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.6" font-weight="500" fill="#475569">4–6 Lanes · 5.61 GiB/s</text>
   </g>
 
   <!-- Vertical Dashed Separator -->
-  <line x1="756" y1="24" x2="756" y2="306" stroke="#CBD5E1" stroke-width="1.2" stroke-dasharray="4,4"/>
+  <line x1="755" y1="22" x2="755" y2="334" stroke="#CBD5E1" stroke-width="1.2" stroke-dasharray="4,4"/>
 
-  <!-- Right-side 3 Academic Pastel KPI Cards -->
-  <g transform="translate(774, 28)">
-    <rect x="0" y="0" width="434" height="84" rx="11" fill="#EAF3FC" stroke="#3B77B6" stroke-width="1.8"/>
-    <rect x="11" y="11" width="136" height="62" rx="8" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1.2"/>
-    <text x="79.0" y="41.5" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="22.5" font-weight="700" fill="#1C548E" text-anchor="middle">62–70 ns</text>
-    <text x="79.0" y="60.5" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="600" fill="#475569" text-anchor="middle">Excl · Standard</text>
-    <g transform="translate(169, 24.5)">
-      
-      <circle cx="0" cy="0" r="8.5" fill="#FFFFFF" stroke="#3B77B6" stroke-width="1.4"/>
-      <line x1="0" y1="-11" x2="0" y2="-8.5" stroke="#3B77B6" stroke-width="1.5" stroke-linecap="round"/>
-      <line x1="-3" y1="-11" x2="3" y2="-11" stroke="#3B77B6" stroke-width="1.5" stroke-linecap="round"/>
-      <path d="M 0 -4.8 V 0.2 L 3.8 2.4" fill="none" stroke="#3B77B6" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Right-side 4 Academic Pastel KPI Pills -->
+  <g transform="translate(772, 22)">
+    <rect x="0" y="0" width="438" height="69" rx="10" fill="#EAF3FC" stroke="#3B77B6" stroke-width="1.7"/>
+    <rect x="9" y="8" width="136" height="53" rx="7.5" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1.15"/>
+    <text x="77.0" y="33.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="19.8" font-weight="700" fill="#1C548E" text-anchor="middle">11.76M/s</text>
+    <text x="77.0" y="50.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.5" font-weight="600" fill="#475569" text-anchor="middle">65 ns p50</text>
+    <g transform="translate(164, 20.5)">
+      <circle cx="0" cy="0" r="7.5" fill="#FFFFFF" stroke="#3B77B6" stroke-width="1.35"/>
+      <line x1="0" y1="-9.8" x2="0" y2="-7.5" stroke="#3B77B6" stroke-width="1.4" stroke-linecap="round"/>
+      <line x1="-2.6" y1="-9.8" x2="2.6" y2="-9.8" stroke="#3B77B6" stroke-width="1.4" stroke-linecap="round"/>
+      <path d="M 0 -4.2 V 0.2 L 3.3 2.1" fill="none" stroke="#3B77B6" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
     </g>
-    <text x="186.0" y="29.0" font-family="&#x27;Georgia&#x27;, &#x27;Liberation Serif&#x27;, &#x27;DejaVu Serif&#x27;, serif" font-size="13.8" font-weight="700" fill="#0F172A">Publish Median (p50)</text>
-    <text x="160.0" y="50.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.8" font-weight="500" fill="#1E293B">1P×1C 10.07M/s · Excl 10.72M/s</text>
-    <text x="160.0" y="67.5" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.4" font-weight="400" fill="#475569">500k/s open-loop pub p99.9 = 0.18 µs</text>
+    <text x="179.0" y="24.5" font-family="'Georgia', 'Liberation Serif', 'DejaVu Serif', serif" font-size="12.6" font-weight="700" fill="#0F172A">1P×1C 64B Low-Latency</text>
+    <text x="156.0" y="42.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.3" font-weight="600" fill="#1E293B">+16.8% vs P04 · Peak 13.81M/s</text>
+    <text x="156.0" y="58.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.8" font-weight="400" fill="#475569">4P×1C 9.56M/s · 500k pub p99.9 0.16 µs</text>
   </g>
-  <g transform="translate(774, 126)">
-    <rect x="0" y="0" width="434" height="84" rx="11" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.8"/>
-    <rect x="11" y="11" width="136" height="62" rx="8" fill="#FFFFFF" stroke="#BBDFB5" stroke-width="1.2"/>
-    <text x="79.0" y="41.5" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="22.5" font-weight="700" fill="#2B6B20" text-anchor="middle">115.9M/s</text>
-    <text x="79.0" y="60.5" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="600" fill="#475569" text-anchor="middle">Peak 116.9M/s</text>
-    <g transform="translate(169, 24.5)">
-      
-      <circle cx="-4" cy="0" r="2.6" fill="#4A8B3C"/>
-      <path d="M 0 -5.5 L 7 -5.5 M 0 0 L 7 0 M 0 5.5 L 7 5.5" stroke="#4A8B3C" stroke-width="1.5" stroke-linecap="round"/>
-      <path d="M -1.5 -1.5 L 1.2 -5.5 M -1.5 1.5 L 1.2 5.5" stroke="#4A8B3C" stroke-width="1.3" stroke-linecap="round"/>
-      <circle cx="7.5" cy="-5.5" r="1.6" fill="#4A8B3C"/>
-      <circle cx="7.5" cy="0" r="1.6" fill="#4A8B3C"/>
-      <circle cx="7.5" cy="5.5" r="1.6" fill="#4A8B3C"/>
+  <g transform="translate(772, 102)">
+    <rect x="0" y="0" width="438" height="69" rx="10" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.7"/>
+    <rect x="9" y="8" width="136" height="53" rx="7.5" fill="#FFFFFF" stroke="#BBDFB5" stroke-width="1.15"/>
+    <text x="77.0" y="33.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="19.8" font-weight="700" fill="#2B6B20" text-anchor="middle">72.13M/s</text>
+    <text x="77.0" y="50.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.5" font-weight="600" fill="#475569" text-anchor="middle">deliv/s · 2.05×</text>
+    <g transform="translate(164, 20.5)">
+      <circle cx="-3.6" cy="0" r="2.3" fill="#4A8B3C"/>
+      <path d="M 0 -4.8 L 6.4 -4.8 M 0 0 L 6.4 0 M 0 4.8 L 6.4 4.8" stroke="#4A8B3C" stroke-width="1.4" stroke-linecap="round"/>
+      <path d="M -1.3 -1.3 L 1.0 -4.8 M -1.3 1.3 L 1.0 4.8" stroke="#4A8B3C" stroke-width="1.2" stroke-linecap="round"/>
+      <circle cx="6.8" cy="-4.8" r="1.4" fill="#4A8B3C"/>
+      <circle cx="6.8" cy="0" r="1.4" fill="#4A8B3C"/>
+      <circle cx="6.8" cy="4.8" r="1.4" fill="#4A8B3C"/>
     </g>
-    <text x="186.0" y="29.0" font-family="&#x27;Georgia&#x27;, &#x27;Liberation Serif&#x27;, &#x27;DejaVu Serif&#x27;, serif" font-size="13.8" font-weight="700" fill="#0F172A">1P×4C Broadcast Delivery</text>
-    <text x="160.0" y="50.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.8" font-weight="500" fill="#1E293B">4P×4C IPC 22.2M/s (SHM IPC-FC)</text>
-    <text x="160.0" y="67.5" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.4" font-weight="400" fill="#475569">Replay 75.1M/s (17.9 GiB/s w/ CRC)</text>
+    <text x="179.0" y="24.5" font-family="'Georgia', 'Liberation Serif', 'DejaVu Serif', serif" font-size="12.6" font-weight="700" fill="#0F172A">IPC 4P×4C b=8 Broadcast</text>
+    <text x="156.0" y="42.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.3" font-weight="600" fill="#1E293B">18.03M pub/s · 72.13M deliv/s · ctx 77</text>
+    <text x="156.0" y="58.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.8" font-weight="400" fill="#475569">Batch SHM IPC-FC · Peak 74.96M/s</text>
   </g>
-  <g transform="translate(774, 224)">
-    <rect x="0" y="0" width="434" height="84" rx="11" fill="#F3EEF9" stroke="#7B5EA7" stroke-width="1.8"/>
-    <rect x="11" y="11" width="136" height="62" rx="8" fill="#FFFFFF" stroke="#D6C9EA" stroke-width="1.2"/>
-    <text x="79.0" y="41.5" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="22.5" font-weight="700" fill="#543682" text-anchor="middle">84 / 84</text>
-    <text x="79.0" y="60.5" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="600" fill="#475569" text-anchor="middle">6-Matrix Pass</text>
-    <g transform="translate(169, 24.5)">
-      
-      <path d="M 0 -9.5 L 7.8 -6.2 V 0.2 C 7.8 5.0 4.2 8.2 0 9.6 C -4.2 8.2 -7.8 5.0 -7.8 0.2 V -6.2 Z" fill="#FFFFFF" stroke="#7B5EA7" stroke-width="1.4" stroke-linejoin="round"/>
-      <path d="M -3.4 0.3 L -0.9 2.9 L 3.8 -2.3" fill="none" stroke="#7B5EA7" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <g transform="translate(772, 182)">
+    <rect x="0" y="0" width="438" height="69" rx="10" fill="#FDF5E6" stroke="#C98A3A" stroke-width="1.7"/>
+    <rect x="9" y="8" width="136" height="53" rx="7.5" fill="#FFFFFF" stroke="#F1D5A8" stroke-width="1.15"/>
+    <text x="77.0" y="33.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="19.8" font-weight="700" fill="#8E4A10" text-anchor="middle">5.61 GiB/s</text>
+    <text x="77.0" y="50.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.5" font-weight="600" fill="#475569" text-anchor="middle">+39.0% vs P04</text>
+    <g transform="translate(164, 20.5)">
+      <circle cx="0" cy="0" r="7.5" fill="#FFFFFF" stroke="#C98A3A" stroke-width="1.35"/>
+      <path d="M 1.0 -4.8 L -3.0 0.5 H 0.2 L -1.0 4.8 L 3.0 -0.5 H -0.2 Z" fill="#C98A3A"/>
     </g>
-    <text x="186.0" y="29.0" font-family="&#x27;Georgia&#x27;, &#x27;Liberation Serif&#x27;, &#x27;DejaVu Serif&#x27;, serif" font-size="13.8" font-weight="700" fill="#0F172A">6-Matrix Formal &amp; Chaos CI</text>
-    <text x="160.0" y="50.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.8" font-weight="500" fill="#1E293B">816,543 assertions · V01–V04 suites</text>
-    <text x="160.0" y="67.5" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.4" font-weight="400" fill="#475569">ASan · TSan · Valgrind 0 Leaks</text>
+    <text x="179.0" y="24.5" font-family="'Georgia', 'Liberation Serif', 'DejaVu Serif', serif" font-size="12.6" font-weight="700" fill="#0F172A">4 KiB Inplace Bandwidth</text>
+    <text x="156.0" y="42.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.3" font-weight="600" fill="#1E293B">5,744 MiB/s median · Peak 6.47 GiB/s</text>
+    <text x="156.0" y="58.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.8" font-weight="400" fill="#475569">1 KiB 4,662 MiB/s · Replay 18.01 GiB/s</text>
+  </g>
+  <g transform="translate(772, 262)">
+    <rect x="0" y="0" width="438" height="69" rx="10" fill="#F3EEF9" stroke="#7B5EA7" stroke-width="1.7"/>
+    <rect x="9" y="8" width="136" height="53" rx="7.5" fill="#FFFFFF" stroke="#D6C9EA" stroke-width="1.15"/>
+    <text x="77.0" y="33.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="19.8" font-weight="700" fill="#543682" text-anchor="middle">70 / 70</text>
+    <text x="77.0" y="50.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.5" font-weight="600" fill="#475569" text-anchor="middle">1.91M Asserts</text>
+    <g transform="translate(164, 20.5)">
+      <path d="M 0 -8.2 L 6.8 -5.4 V 0.2 C 6.8 4.4 3.6 7.2 0 8.4 C -3.6 7.2 -6.8 4.4 -6.8 0.2 V -5.4 Z" fill="#FFFFFF" stroke="#7B5EA7" stroke-width="1.35" stroke-linejoin="round"/>
+      <path d="M -3.0 0.3 L -0.8 2.5 L 3.3 -2.0" fill="none" stroke="#7B5EA7" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <text x="179.0" y="24.5" font-family="'Georgia', 'Liberation Serif', 'DejaVu Serif', serif" font-size="12.6" font-weight="700" fill="#0F172A">6-Matrix Formal &amp; Chaos CI</text>
+    <text x="156.0" y="42.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.3" font-weight="600" fill="#1E293B">6-Matrix 70/70 · 1,909,313 Asserts</text>
+    <text x="156.0" y="58.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.8" font-weight="400" fill="#475569">ASan · TSan · Valgrind 0 Leaks / 0 Races</text>
   </g>
 </svg>

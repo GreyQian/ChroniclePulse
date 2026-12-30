@@ -1,231 +1,313 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 620" width="1280" height="620" role="img" aria-label="ChroniclePulse Four-Generation Benchmark Comparison P01 to P04">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 888" width="1320" height="888" role="img" aria-label="ChroniclePulse P01 to P04 to P05 Performance Evolution Benchmarks">
   <defs>
     <clipPath id="benchClip">
-      <rect x="1" y="1" width="1278" height="618" rx="14"/>
+      <rect x="1" y="1" width="1318" height="886" rx="14"/>
     </clipPath>
   </defs>
 
   <!-- Pure paper-white frame -->
-  <rect x="1" y="1" width="1278" height="618" rx="14" fill="#FFFFFF"/>
+  <rect x="1" y="1" width="1318" height="886" rx="14" fill="#FFFFFF"/>
 
   <!-- Top academic pastel accent stripe -->
   <g clip-path="url(#benchClip)">
-    <rect x="0" y="0" width="358" height="5" fill="#3B77B6"/>
-    <rect x="358" y="0" width="358" height="5" fill="#4A8B3C"/>
-    <rect x="716" y="0" width="282" height="5" fill="#C98A3A"/>
-    <rect x="998" y="0" width="282" height="5" fill="#D46A43"/>
+    <rect x="0" y="0" width="370" height="5" fill="#3B77B6"/>
+    <rect x="370" y="0" width="370" height="5" fill="#4A8B3C"/>
+    <rect x="740" y="0" width="290" height="5" fill="#C98A3A"/>
+    <rect x="1030" y="0" width="290" height="5" fill="#D46A43"/>
   </g>
 
   <!-- Crisp outer border stroke on top -->
-  <rect x="1" y="1" width="1278" height="618" rx="14" fill="none" stroke="#CBD5E1" stroke-width="1.5"/>
+  <rect x="1" y="1" width="1318" height="886" rx="14" fill="none" stroke="#CBD5E1" stroke-width="1.5"/>
 
   <!-- Header -->
-  <text x="30.0" y="38.0" font-family="&#x27;Georgia&#x27;, &#x27;Liberation Serif&#x27;, &#x27;DejaVu Serif&#x27;, serif" font-size="18.8" font-weight="700" fill="#0F172A">Four-Generation Performance Evolution (P01 <tspan font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-weight="700" fill="#1C548E">→</tspan> P02 <tspan font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-weight="700" fill="#1C548E">→</tspan> P03 <tspan font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-weight="700" fill="#1C548E">→</tspan> P04)</text>
-  <text x="30.0" y="64.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="11.6" font-weight="400" fill="#475569">Intel i5-12600KF (6P+4E) · Linux 6.8 NVMe ext4 · g++-12 -O3 -march=native · CRC32C=ON · 3-Run Median</text>
-  <line x1="28" y1="84" x2="1252" y2="84" stroke="#E2E8F0" stroke-width="1.2"/>
+  <text x="30.0" y="38.0" font-family="'Georgia', 'Liberation Serif', 'DejaVu Serif', serif" font-size="19.0" font-weight="700" fill="#0F172A">Performance Evolution: P01 <tspan font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-weight="700" fill="#1C548E">→</tspan> P04 <tspan font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-weight="700" fill="#2B6B20">→</tspan> P05 Deep Perf</text>
+  <text x="30.0" y="63.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="11.2" font-weight="400" fill="#475569">Intel i5-12600KF (6P+4E) · Linux 6.8 NVMe ext4 · g++-12 -O3 -march=native · CRC32C=ON · seg=64 MiB · 3-Run Median</text>
+  <line x1="28" y1="82" x2="1292" y2="82" stroke="#E2E8F0" stroke-width="1.2"/>
 
-  <!-- Shared 4-Generation Legend -->
-  <g transform="translate(806, 20)">
-    <rect x="0" y="0" width="446" height="41" rx="8" fill="#F6F7F9" stroke="#CBD5E1" stroke-width="1.1"/>
-    <rect x="16" y="14" width="13" height="13" rx="3" fill="#CBD5E1" stroke="#94A3B8" stroke-width="0.8"/>
-    <text x="35.0" y="24.5" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="11.2" font-weight="600" fill="#475569">P01 Base</text>
-    <rect x="106" y="14" width="13" height="13" rx="3" fill="#93C5FD"/>
-    <text x="125.0" y="24.5" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="11.2" font-weight="600" fill="#475569">P02 (M7)</text>
-    <rect x="194" y="14" width="13" height="13" rx="3" fill="#3B77B6"/>
-    <text x="213.0" y="24.5" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="11.2" font-weight="600" fill="#1C548E">P03 Micro-Arch</text>
-    <rect x="322" y="14" width="13" height="13" rx="3" fill="#2E7D32"/>
-    <text x="341.0" y="24.5" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="11.2" font-weight="700" fill="#2B6B20">P04 Ultra-Perf</text>
+  <!-- Shared 3-Generation Legend -->
+  <g transform="translate(950, 18)">
+    <rect x="0" y="0" width="342" height="40" rx="8" fill="#F6F7F9" stroke="#CBD5E1" stroke-width="1.1"/>
+    <rect x="16" y="13.5" width="13" height="13" rx="3" fill="#CBD5E1" stroke="#94A3B8" stroke-width="0.8"/>
+    <text x="35.0" y="24.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="11.0" font-weight="600" fill="#475569">P01 Base</text>
+    <rect x="106" y="13.5" width="13" height="13" rx="3" fill="#3B77B6"/>
+    <text x="125.0" y="24.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="11.0" font-weight="600" fill="#1C548E">P04 Ultra-Perf</text>
+    <rect x="224" y="13.5" width="13" height="13" rx="3" fill="#2E7D32"/>
+    <text x="243.0" y="24.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="11.0" font-weight="700" fill="#2B6B20">P05 Deep Perf</text>
   </g>
 
-  <!-- Panel (a): Left Latency Plot -->
-  <rect x="28" y="100" width="598" height="452" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
-  <rect x="44" y="110" width="28" height="20" rx="5" fill="#FDEEE7" stroke="#D46A43" stroke-width="1.2"/>
-  <text x="58.0" y="124.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="11.0" font-weight="700" fill="#B84520" text-anchor="middle">(a)</text>
-  <text x="80.0" y="124.5" font-family="&#x27;Georgia&#x27;, &#x27;Liberation Serif&#x27;, &#x27;DejaVu Serif&#x27;, serif" font-size="13.4" font-weight="700" fill="#0F172A">Latency &amp; Tail Evolution (µs, Log Scale · Lower is Better)</text>
-
-  <line x1="106.2" y1="138" x2="106.2" y2="524" stroke="#E2E8F0" stroke-width="1.0" stroke-dasharray="3,3"/>
-  <line x1="106.2" y1="524" x2="106.2" y2="529" stroke="#334155" stroke-width="1.2"/>
-  <text x="106.2" y="542.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.3" font-weight="500" fill="#475569" text-anchor="middle">0.1 µs</text>
-  <line x1="247.5" y1="138" x2="247.5" y2="524" stroke="#E2E8F0" stroke-width="1.0" stroke-dasharray="3,3"/>
-  <line x1="247.5" y1="524" x2="247.5" y2="529" stroke="#334155" stroke-width="1.2"/>
-  <text x="247.5" y="542.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.3" font-weight="500" fill="#475569" text-anchor="middle">1 µs</text>
-  <line x1="388.7" y1="138" x2="388.7" y2="524" stroke="#E2E8F0" stroke-width="1.0" stroke-dasharray="3,3"/>
-  <line x1="388.7" y1="524" x2="388.7" y2="529" stroke="#334155" stroke-width="1.2"/>
-  <text x="388.7" y="542.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.3" font-weight="500" fill="#475569" text-anchor="middle">10 µs</text>
-  <line x1="530.0" y1="138" x2="530.0" y2="524" stroke="#E2E8F0" stroke-width="1.0" stroke-dasharray="3,3"/>
-  <line x1="530.0" y1="524" x2="530.0" y2="529" stroke="#334155" stroke-width="1.2"/>
-  <text x="530.0" y="542.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.3" font-weight="500" fill="#475569" text-anchor="middle">100 µs</text>
-  <line x1="63.7" y1="524" x2="63.7" y2="527" stroke="#94A3B8" stroke-width="0.9"/>
-  <line x1="148.7" y1="524" x2="148.7" y2="527" stroke="#94A3B8" stroke-width="0.9"/>
-  <line x1="205.0" y1="524" x2="205.0" y2="527" stroke="#94A3B8" stroke-width="0.9"/>
-  <line x1="290.0" y1="524" x2="290.0" y2="527" stroke="#94A3B8" stroke-width="0.9"/>
-  <line x1="346.2" y1="524" x2="346.2" y2="527" stroke="#94A3B8" stroke-width="0.9"/>
-  <line x1="431.3" y1="524" x2="431.3" y2="527" stroke="#94A3B8" stroke-width="0.9"/>
-  <line x1="487.5" y1="524" x2="487.5" y2="527" stroke="#94A3B8" stroke-width="0.9"/>
-  <!-- Panel (a) crisp L-axes -->
-  <path d="M 50.0 138 L 50.0 524 L 608 524" fill="none" stroke="#334155" stroke-width="1.4"/>
-  <g transform="translate(50, 146)">
-    <text x="5.0" y="10.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="11.8" font-weight="700" fill="#0F172A">1P×1C 500k/s Pub p99.9</text>
-    <rect x="494.0" y="-3" width="66" height="18" rx="9" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.1"/>
-    <text x="527.0" y="9.8" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.4" font-weight="700" fill="#2B6B20" text-anchor="middle">-92.9%</text>
-    <rect x="0" y="17" width="254.9" height="8.8" rx="2.5" fill="#CBD5E1" stroke="#94A3B8" stroke-width="0.6"/>
-    <text x="261.4" y="24.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="500" fill="#64748B">2.55 µs</text>
-    <rect x="0" y="28" width="177.3" height="8.8" rx="2.5" fill="#93C5FD"/>
-    <text x="183.8" y="35.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="500" fill="#1D4ED8">0.72 µs</text>
-    <rect x="0" y="39" width="114.8" height="8.8" rx="2.5" fill="#3B77B6"/>
-    <text x="121.3" y="46.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="600" fill="#1C548E">0.26 µs</text>
-    <rect x="0" y="50" width="92.3" height="10.2" rx="2.5" fill="#2E7D32"/>
-    <text x="98.8" y="59.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.4" font-weight="700" fill="#2B6B20">0.18 µs</text>
+  <!-- Panel (a): Throughput & Multi-Process IPC -->
+  <rect x="28" y="96" width="620" height="356" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
+  <rect x="44" y="106" width="28" height="20" rx="5" fill="#EAF3FC" stroke="#3B77B6" stroke-width="1.2"/>
+  <text x="58.0" y="120.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="11.0" font-weight="700" fill="#1C548E" text-anchor="middle">(a)</text>
+  <text x="80.0" y="120.5" font-family="'Georgia', 'Liberation Serif', 'DejaVu Serif', serif" font-size="13.0" font-weight="700" fill="#0F172A">Throughput &amp; Multi-Process IPC (M pub/s, Linear · Higher is Better)</text>
+  <line x1="48.0" y1="418.0" x2="48.0" y2="423.0" stroke="#334155" stroke-width="1.2"/>
+  <text x="48.0" y="436.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.0" font-weight="500" fill="#475569" text-anchor="middle">0</text>
+  <line x1="150.5" y1="138" x2="150.5" y2="418.0" stroke="#E2E8F0" stroke-width="1.0" stroke-dasharray="3,3"/>
+  <line x1="150.5" y1="418.0" x2="150.5" y2="423.0" stroke="#334155" stroke-width="1.2"/>
+  <text x="150.5" y="436.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.0" font-weight="500" fill="#475569" text-anchor="middle">5</text>
+  <line x1="253.0" y1="138" x2="253.0" y2="418.0" stroke="#E2E8F0" stroke-width="1.0" stroke-dasharray="3,3"/>
+  <line x1="253.0" y1="418.0" x2="253.0" y2="423.0" stroke="#334155" stroke-width="1.2"/>
+  <text x="253.0" y="436.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.0" font-weight="500" fill="#475569" text-anchor="middle">10</text>
+  <line x1="355.5" y1="138" x2="355.5" y2="418.0" stroke="#E2E8F0" stroke-width="1.0" stroke-dasharray="3,3"/>
+  <line x1="355.5" y1="418.0" x2="355.5" y2="423.0" stroke="#334155" stroke-width="1.2"/>
+  <text x="355.5" y="436.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.0" font-weight="500" fill="#475569" text-anchor="middle">15</text>
+  <line x1="458.0" y1="138" x2="458.0" y2="418.0" stroke="#E2E8F0" stroke-width="1.0" stroke-dasharray="3,3"/>
+  <line x1="458.0" y1="418.0" x2="458.0" y2="423.0" stroke="#334155" stroke-width="1.2"/>
+  <text x="458.0" y="436.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.0" font-weight="500" fill="#475569" text-anchor="middle">20 M/s</text>
+  <path d="M 48.0 138 L 48.0 418.0 L 634 418.0" fill="none" stroke="#334155" stroke-width="1.35"/>
+  <g transform="translate(48.0, 141)">
+    <text x="4.0" y="9.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="11.2" font-weight="700" fill="#0F172A">1P×1C 64B (b=1)</text>
+    <rect x="418.0" y="-3.5" width="168.0" height="17" rx="8.5" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.1"/>
+    <text x="502.0" y="8.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.6" font-weight="700" fill="#2B6B20" text-anchor="middle">+16.8% vs P04 · 3.10× vs P01</text>
+    <rect x="0" y="16.0" width="77.7" height="8.4" rx="2.3" fill="#CBD5E1" stroke="#94A3B8" stroke-width="0.6"/>
+    <text x="84.2" y="23.2" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.4" font-weight="500" fill="#64748B">3.79M</text>
+    <rect x="0" y="26.8" width="206.4" height="8.4" rx="2.3" fill="#3B77B6"/>
+    <text x="212.9" y="34.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.6" font-weight="600" fill="#1C548E">10.07M</text>
+    <rect x="0" y="37.6" width="241.1" height="9.4" rx="2.3" fill="#2E7D32"/>
+    <text x="247.6" y="45.8" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.1" font-weight="700" fill="#2B6B20">11.76M/s (65ns p50)</text>
   </g>
-  <g transform="translate(50, 221)">
-    <text x="5.0" y="10.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="11.8" font-weight="700" fill="#0F172A">4P×4C 500k/s Pub p99.9</text>
-    <rect x="494.0" y="-3" width="66" height="18" rx="9" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.1"/>
-    <text x="527.0" y="9.8" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.4" font-weight="700" fill="#2B6B20" text-anchor="middle">46.2×</text>
-    <rect x="0" y="17" width="409.8" height="8.8" rx="2.5" fill="#CBD5E1" stroke="#94A3B8" stroke-width="0.6"/>
-    <text x="416.3" y="24.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="500" fill="#64748B">31.87 µs</text>
-    <rect x="0" y="28" width="221.9" height="8.8" rx="2.5" fill="#93C5FD"/>
-    <text x="228.4" y="35.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="500" fill="#1D4ED8">1.49 µs</text>
-    <rect x="0" y="39" width="182.2" height="8.8" rx="2.5" fill="#3B77B6"/>
-    <text x="188.7" y="46.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="600" fill="#1C548E">0.78 µs</text>
-    <rect x="0" y="50" width="174.7" height="10.2" rx="2.5" fill="#2E7D32"/>
-    <text x="181.2" y="59.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.4" font-weight="700" fill="#2B6B20">0.69 µs</text>
+  <g transform="translate(48.0, 197)">
+    <text x="4.0" y="9.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="11.2" font-weight="700" fill="#0F172A">4P×1C 64B (b=1)</text>
+    <rect x="418.0" y="-3.5" width="168.0" height="17" rx="8.5" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.1"/>
+    <text x="502.0" y="8.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.6" font-weight="700" fill="#2B6B20" text-anchor="middle">+16.9% vs P04 · 5.83× vs P01</text>
+    <rect x="0" y="16.0" width="33.6" height="8.4" rx="2.3" fill="#CBD5E1" stroke="#94A3B8" stroke-width="0.6"/>
+    <text x="40.1" y="23.2" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.4" font-weight="500" fill="#64748B">1.64M</text>
+    <rect x="0" y="26.8" width="167.7" height="8.4" rx="2.3" fill="#3B77B6"/>
+    <text x="174.2" y="34.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.6" font-weight="600" fill="#1C548E">8.18M</text>
+    <rect x="0" y="37.6" width="196.0" height="9.4" rx="2.3" fill="#2E7D32"/>
+    <text x="202.5" y="45.8" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.1" font-weight="700" fill="#2B6B20">9.56M/s</text>
   </g>
-  <g transform="translate(50, 296)">
-    <text x="5.0" y="10.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="11.8" font-weight="700" fill="#0F172A">4P×4C Full-Speed Pub p99.9</text>
-    <rect x="494.0" y="-3" width="66" height="18" rx="9" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.1"/>
-    <text x="527.0" y="9.8" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.4" font-weight="700" fill="#2B6B20" text-anchor="middle">29.8×</text>
-    <rect x="0" y="17" width="410.5" height="8.8" rx="2.5" fill="#CBD5E1" stroke="#94A3B8" stroke-width="0.6"/>
-    <text x="417.0" y="24.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="500" fill="#64748B">32.19 µs</text>
-    <rect x="0" y="28" width="328.1" height="8.8" rx="2.5" fill="#93C5FD"/>
-    <text x="334.6" y="35.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="500" fill="#1D4ED8">8.41 µs</text>
-    <rect x="0" y="39" width="276.7" height="8.8" rx="2.5" fill="#3B77B6"/>
-    <text x="283.2" y="46.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="600" fill="#1C548E">3.64 µs</text>
-    <rect x="0" y="50" width="202.2" height="10.2" rx="2.5" fill="#2E7D32"/>
-    <text x="208.7" y="59.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.4" font-weight="700" fill="#2B6B20">1.08 µs</text>
+  <g transform="translate(48.0, 253)">
+    <text x="4.0" y="9.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="11.2" font-weight="700" fill="#0F172A">IPC 1P×1C Cross-Proc (b=1)</text>
+    <rect x="444.0" y="-3.5" width="142.0" height="17" rx="8.5" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.1"/>
+    <text x="515.0" y="8.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.6" font-weight="700" fill="#2B6B20" text-anchor="middle">+15.5% vs P04 · 2.76×</text>
+    <rect x="0" y="16.0" width="72.4" height="8.4" rx="2.3" fill="#CBD5E1" stroke="#94A3B8" stroke-width="0.6"/>
+    <text x="78.9" y="23.2" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.4" font-weight="500" fill="#64748B">3.53M</text>
+    <rect x="0" y="26.8" width="172.8" height="8.4" rx="2.3" fill="#3B77B6"/>
+    <text x="179.3" y="34.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.6" font-weight="600" fill="#1C548E">8.43M</text>
+    <rect x="0" y="37.6" width="199.7" height="9.4" rx="2.3" fill="#2E7D32"/>
+    <text x="206.2" y="45.8" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.1" font-weight="700" fill="#2B6B20">9.74M/s</text>
   </g>
-  <g transform="translate(50, 371)">
-    <text x="5.0" y="10.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="11.8" font-weight="700" fill="#0F172A">4P×4C IPC Pub p99.9</text>
-    <rect x="494.0" y="-3" width="66" height="18" rx="9" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.1"/>
-    <text x="527.0" y="9.8" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.4" font-weight="700" fill="#2B6B20" text-anchor="middle">10.4×</text>
-    <rect x="0" y="17" width="417.0" height="8.8" rx="2.5" fill="#CBD5E1" stroke="#94A3B8" stroke-width="0.6"/>
-    <text x="423.5" y="24.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="500" fill="#64748B">35.84 µs</text>
-    <rect x="0" y="28" width="372.0" height="8.8" rx="2.5" fill="#93C5FD"/>
-    <text x="378.5" y="35.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="500" fill="#1D4ED8">17.21 µs</text>
-    <rect x="0" y="39" width="348.3" height="8.8" rx="2.5" fill="#3B77B6"/>
-    <text x="354.8" y="46.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="600" fill="#1C548E">11.68 µs</text>
-    <rect x="0" y="50" width="273.6" height="10.2" rx="2.5" fill="#2E7D32"/>
-    <text x="280.1" y="59.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.4" font-weight="700" fill="#2B6B20">3.46 µs</text>
+  <g transform="translate(48.0, 309)">
+    <text x="4.0" y="9.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="11.2" font-weight="700" fill="#0F172A">IPC 1P×4C Broadcast (b=1)</text>
+    <rect x="486.0" y="-3.5" width="100.0" height="17" rx="8.5" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.1"/>
+    <text x="536.0" y="8.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.6" font-weight="700" fill="#2B6B20" text-anchor="middle">+22.7% vs P04</text>
+    <rect x="0" y="16.0" width="146.4" height="10.6" rx="2.3" fill="#3B77B6"/>
+    <text x="152.9" y="25.4" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.6" font-weight="600" fill="#1C548E">7.14M (28.6M deliv)</text>
+    <rect x="0" y="29.8" width="179.6" height="11.6" rx="2.3" fill="#2E7D32"/>
+    <text x="186.1" y="40.2" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.1" font-weight="700" fill="#2B6B20">8.76M (35.0M deliv)</text>
   </g>
-  <g transform="translate(50, 446)">
-    <text x="5.0" y="10.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="11.8" font-weight="700" fill="#0F172A">1P×1C Publish Median (p50)</text>
-    <rect x="494.0" y="-3" width="66" height="18" rx="9" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.1"/>
-    <text x="527.0" y="9.8" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.4" font-weight="700" fill="#2B6B20" text-anchor="middle">4.4×</text>
-    <rect x="0" y="17" width="125.6" height="8.8" rx="2.5" fill="#CBD5E1" stroke="#94A3B8" stroke-width="0.6"/>
-    <text x="132.1" y="24.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="500" fill="#64748B">0.31 µs</text>
-    <rect x="0" y="28" width="98.7" height="8.8" rx="2.5" fill="#93C5FD"/>
-    <text x="105.2" y="35.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="500" fill="#1D4ED8">0.20 µs</text>
-    <rect x="0" y="39" width="67.4" height="8.8" rx="2.5" fill="#3B77B6"/>
-    <text x="73.9" y="46.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="600" fill="#1C548E">0.12 µs</text>
-    <rect x="0" y="50" width="34.3" height="10.2" rx="2.5" fill="#2E7D32"/>
-    <text x="40.8" y="59.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.4" font-weight="700" fill="#2B6B20">0.070 µs (70 ns · excl 62 ns)</text>
+  <g transform="translate(48.0, 362)">
+    <text x="4.0" y="9.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="11.2" font-weight="700" fill="#0F172A">IPC 4P×4C b=8 (Batch IPC-FC)</text>
+    <rect x="444.0" y="-3.5" width="142.0" height="17" rx="8.5" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.1"/>
+    <text x="515.0" y="8.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.6" font-weight="700" fill="#2B6B20" text-anchor="middle">2.05× · ctx 3,432→77</text>
+    <rect x="0" y="16.0" width="180.2" height="10.6" rx="2.3" fill="#3B77B6"/>
+    <text x="186.7" y="25.4" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.6" font-weight="600" fill="#1C548E">8.79M (35.2M deliv)</text>
+    <rect x="0" y="29.8" width="369.6" height="11.6" rx="2.3" fill="#2E7D32"/>
+    <text x="376.1" y="40.2" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.1" font-weight="700" fill="#2B6B20">18.03M (72.13M deliv)</text>
   </g>
 
-  <!-- Panel (b): Right Throughput Plot -->
-  <rect x="654" y="100" width="598" height="452" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
-  <rect x="670" y="110" width="28" height="20" rx="5" fill="#EAF3FC" stroke="#3B77B6" stroke-width="1.2"/>
-  <text x="684.0" y="124.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="11.0" font-weight="700" fill="#1C548E" text-anchor="middle">(b)</text>
-  <text x="706.0" y="124.5" font-family="&#x27;Georgia&#x27;, &#x27;Liberation Serif&#x27;, &#x27;DejaVu Serif&#x27;, serif" font-size="13.4" font-weight="700" fill="#0F172A">Broadcast &amp; Replay Throughput (M/s, Linear · Higher is Better)</text>
+  <!-- Panel (b): Large Payload Bandwidth -->
+  <rect x="672" y="96" width="620" height="356" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
+  <rect x="688" y="106" width="28" height="20" rx="5" fill="#FDF5E6" stroke="#C98A3A" stroke-width="1.2"/>
+  <text x="702.0" y="120.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="11.0" font-weight="700" fill="#8E4A10" text-anchor="middle">(b)</text>
+  <text x="724.0" y="120.5" font-family="'Georgia', 'Liberation Serif', 'DejaVu Serif', serif" font-size="13.0" font-weight="700" fill="#0F172A">Large Payload Bandwidth (1P×1C · MiB/s, Linear · Higher is Better)</text>
+  <line x1="692.0" y1="418.0" x2="692.0" y2="423.0" stroke="#334155" stroke-width="1.2"/>
+  <text x="692.0" y="436.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.0" font-weight="500" fill="#475569" text-anchor="middle">0</text>
+  <line x1="791.0" y1="138" x2="791.0" y2="418.0" stroke="#E2E8F0" stroke-width="1.0" stroke-dasharray="3,3"/>
+  <line x1="791.0" y1="418.0" x2="791.0" y2="423.0" stroke="#334155" stroke-width="1.2"/>
+  <text x="791.0" y="436.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.0" font-weight="500" fill="#475569" text-anchor="middle">1,500</text>
+  <line x1="890.0" y1="138" x2="890.0" y2="418.0" stroke="#E2E8F0" stroke-width="1.0" stroke-dasharray="3,3"/>
+  <line x1="890.0" y1="418.0" x2="890.0" y2="423.0" stroke="#334155" stroke-width="1.2"/>
+  <text x="890.0" y="436.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.0" font-weight="500" fill="#475569" text-anchor="middle">3,000</text>
+  <line x1="989.0" y1="138" x2="989.0" y2="418.0" stroke="#E2E8F0" stroke-width="1.0" stroke-dasharray="3,3"/>
+  <line x1="989.0" y1="418.0" x2="989.0" y2="423.0" stroke="#334155" stroke-width="1.2"/>
+  <text x="989.0" y="436.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.0" font-weight="500" fill="#475569" text-anchor="middle">4,500</text>
+  <line x1="1088.0" y1="138" x2="1088.0" y2="418.0" stroke="#E2E8F0" stroke-width="1.0" stroke-dasharray="3,3"/>
+  <line x1="1088.0" y1="418.0" x2="1088.0" y2="423.0" stroke="#334155" stroke-width="1.2"/>
+  <text x="1088.0" y="436.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.0" font-weight="500" fill="#475569" text-anchor="middle">6,000 MiB/s</text>
+  <path d="M 692.0 138 L 692.0 418.0 L 1278 418.0" fill="none" stroke="#334155" stroke-width="1.35"/>
+  <g transform="translate(692.0, 146)">
+    <text x="4.0" y="10.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="11.4" font-weight="700" fill="#0F172A">256 B Payload (1P×1C · 8.51M/s)</text>
+    <rect x="484.0" y="-3.0" width="102.0" height="17" rx="8.5" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.1"/>
+    <text x="535.0" y="9.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.6" font-weight="700" fill="#2B6B20" text-anchor="middle">+24.4% vs P04</text>
+    <rect x="0" y="18.0" width="110.3" height="12.2" rx="2.8" fill="#3B77B6"/>
+    <text x="117.3" y="27.9" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.9" font-weight="600" fill="#1C548E">1,671 MiB/s</text>
+    <rect x="0" y="34.2" width="137.0" height="13.8" rx="2.8" fill="#2E7D32"/>
+    <text x="144.0" y="45.7" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.4" font-weight="700" fill="#2B6B20">2,076 MiB/s</text>
+  </g>
+  <g transform="translate(692.0, 214)">
+    <text x="4.0" y="10.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="11.4" font-weight="700" fill="#0F172A">1 KiB Payload (exclusive · 7h/1m)</text>
+    <rect x="442.0" y="-3.0" width="144.0" height="17" rx="8.5" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.1"/>
+    <text x="514.0" y="9.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.6" font-weight="700" fill="#2B6B20" text-anchor="middle">+22.7% vs P04 · 7h/1m</text>
+    <rect x="0" y="18.0" width="250.8" height="12.2" rx="2.8" fill="#3B77B6"/>
+    <text x="257.8" y="27.9" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.9" font-weight="600" fill="#1C548E">3,800 MiB/s</text>
+    <rect x="0" y="34.2" width="307.7" height="13.8" rx="2.8" fill="#2E7D32"/>
+    <text x="314.7" y="45.7" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.4" font-weight="700" fill="#2B6B20">4,662 MiB/s</text>
+  </g>
+  <g transform="translate(692.0, 282)">
+    <text x="4.0" y="10.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="11.4" font-weight="700" fill="#0F172A">4 KiB Copy Path (1P×1C)</text>
+    <rect x="434.0" y="-3.0" width="152.0" height="17" rx="8.5" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.1"/>
+    <text x="510.0" y="9.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.6" font-weight="700" fill="#2B6B20" text-anchor="middle">+26.5% · pk 5,967 MiB/s</text>
+    <rect x="0" y="18.0" width="281.2" height="12.2" rx="2.8" fill="#3B77B6"/>
+    <text x="288.2" y="27.9" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.9" font-weight="600" fill="#1C548E">4,261 MiB/s</text>
+    <rect x="0" y="34.2" width="355.9" height="13.8" rx="2.8" fill="#2E7D32"/>
+    <text x="362.9" y="45.7" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.4" font-weight="700" fill="#2B6B20">5,392 MiB/s</text>
+  </g>
+  <g transform="translate(692.0, 350)">
+    <text x="4.0" y="10.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="11.4" font-weight="700" fill="#0F172A">4 KiB Inplace Zero-Copy</text>
+    <rect x="430.0" y="-3.0" width="156.0" height="17" rx="8.5" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.1"/>
+    <text x="508.0" y="9.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.6" font-weight="700" fill="#2B6B20" text-anchor="middle">+39.0% · pk 6,629 MiB/s</text>
+    <rect x="0" y="18.0" width="272.8" height="12.2" rx="2.8" fill="#3B77B6"/>
+    <text x="279.8" y="27.9" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.9" font-weight="600" fill="#1C548E">4,133 MiB/s</text>
+    <rect x="0" y="34.2" width="379.1" height="13.8" rx="2.8" fill="#2E7D32"/>
+    <text x="386.1" y="45.7" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.4" font-weight="700" fill="#2B6B20">5,744 MiB/s (5.61 GiB/s)</text>
+  </g>
 
-  <line x1="676.0" y1="524" x2="676.0" y2="529" stroke="#334155" stroke-width="1.2"/>
-  <text x="676.0" y="542.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.3" font-weight="500" fill="#475569" text-anchor="middle">0</text>
-  <line x1="752.0" y1="138" x2="752.0" y2="524" stroke="#E2E8F0" stroke-width="1.0" stroke-dasharray="3,3"/>
-  <line x1="752.0" y1="524" x2="752.0" y2="529" stroke="#334155" stroke-width="1.2"/>
-  <text x="752.0" y="542.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.3" font-weight="500" fill="#475569" text-anchor="middle">20</text>
-  <line x1="828.0" y1="138" x2="828.0" y2="524" stroke="#E2E8F0" stroke-width="1.0" stroke-dasharray="3,3"/>
-  <line x1="828.0" y1="524" x2="828.0" y2="529" stroke="#334155" stroke-width="1.2"/>
-  <text x="828.0" y="542.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.3" font-weight="500" fill="#475569" text-anchor="middle">40</text>
-  <line x1="904.0" y1="138" x2="904.0" y2="524" stroke="#E2E8F0" stroke-width="1.0" stroke-dasharray="3,3"/>
-  <line x1="904.0" y1="524" x2="904.0" y2="529" stroke="#334155" stroke-width="1.2"/>
-  <text x="904.0" y="542.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.3" font-weight="500" fill="#475569" text-anchor="middle">60</text>
-  <line x1="980.0" y1="138" x2="980.0" y2="524" stroke="#E2E8F0" stroke-width="1.0" stroke-dasharray="3,3"/>
-  <line x1="980.0" y1="524" x2="980.0" y2="529" stroke="#334155" stroke-width="1.2"/>
-  <text x="980.0" y="542.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.3" font-weight="500" fill="#475569" text-anchor="middle">80</text>
-  <line x1="1056.0" y1="138" x2="1056.0" y2="524" stroke="#E2E8F0" stroke-width="1.0" stroke-dasharray="3,3"/>
-  <line x1="1056.0" y1="524" x2="1056.0" y2="529" stroke="#334155" stroke-width="1.2"/>
-  <text x="1056.0" y="542.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.3" font-weight="500" fill="#475569" text-anchor="middle">100</text>
-  <line x1="1132.0" y1="138" x2="1132.0" y2="524" stroke="#E2E8F0" stroke-width="1.0" stroke-dasharray="3,3"/>
-  <line x1="1132.0" y1="524" x2="1132.0" y2="529" stroke="#334155" stroke-width="1.2"/>
-  <text x="1132.0" y="542.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.3" font-weight="500" fill="#475569" text-anchor="middle">120 M/s</text>
-  <!-- Panel (b) crisp L-axes -->
-  <path d="M 676.0 138 L 676.0 524 L 1236 524" fill="none" stroke="#334155" stroke-width="1.4"/>
-  <g transform="translate(676, 146)">
-    <text x="5.0" y="10.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="11.8" font-weight="700" fill="#0F172A">1P×4C Batch b=8 (drain)</text>
-    <rect x="498.0" y="-3" width="62" height="18" rx="9" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.1"/>
-    <text x="529.0" y="9.8" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.4" font-weight="700" fill="#2B6B20" text-anchor="middle">20.0×</text>
-    <rect x="0" y="17" width="22.0" height="8.8" rx="2.5" fill="#CBD5E1" stroke="#94A3B8" stroke-width="0.6"/>
-    <text x="28.5" y="24.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="500" fill="#64748B">5.78M/s</text>
-    <rect x="0" y="28" width="165.8" height="8.8" rx="2.5" fill="#93C5FD"/>
-    <text x="172.3" y="35.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="500" fill="#1D4ED8">43.64M/s</text>
-    <rect x="0" y="39" width="173.3" height="8.8" rx="2.5" fill="#3B77B6"/>
-    <text x="179.8" y="46.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="600" fill="#1C548E">45.61M/s</text>
-    <rect x="0" y="50" width="440.3" height="10.2" rx="2.5" fill="#2E7D32"/>
-    <text x="446.8" y="59.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.4" font-weight="700" fill="#2B6B20">115.86M/s</text>
+  <!-- Panel (c): Latency & Wakeup Tail Reduction -->
+  <rect x="28" y="468" width="620" height="346" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
+  <rect x="44" y="478" width="28" height="20" rx="5" fill="#FDEEE7" stroke="#D46A43" stroke-width="1.2"/>
+  <text x="58.0" y="492.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="11.0" font-weight="700" fill="#B84520" text-anchor="middle">(c)</text>
+  <text x="80.0" y="492.5" font-family="'Georgia', 'Liberation Serif', 'DejaVu Serif', serif" font-size="13.0" font-weight="700" fill="#0F172A">Latency &amp; Wakeup Tail Reduction (µs, Log Scale · Lower is Better)</text>
+  <line x1="48.0" y1="780.0" x2="48.0" y2="785.0" stroke="#334155" stroke-width="1.2"/>
+  <text x="48.0" y="798.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.0" font-weight="500" fill="#475569" text-anchor="middle">1 µs</text>
+  <line x1="83.5" y1="780.0" x2="83.5" y2="783.0" stroke="#94A3B8" stroke-width="0.9"/>
+  <line x1="130.5" y1="780.0" x2="130.5" y2="783.0" stroke="#94A3B8" stroke-width="0.9"/>
+  <line x1="166.0" y1="510" x2="166.0" y2="780.0" stroke="#E2E8F0" stroke-width="1.0" stroke-dasharray="3,3"/>
+  <line x1="166.0" y1="780.0" x2="166.0" y2="785.0" stroke="#334155" stroke-width="1.2"/>
+  <text x="166.0" y="798.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.0" font-weight="500" fill="#475569" text-anchor="middle">10 µs</text>
+  <line x1="201.5" y1="780.0" x2="201.5" y2="783.0" stroke="#94A3B8" stroke-width="0.9"/>
+  <line x1="248.5" y1="780.0" x2="248.5" y2="783.0" stroke="#94A3B8" stroke-width="0.9"/>
+  <line x1="284.0" y1="510" x2="284.0" y2="780.0" stroke="#E2E8F0" stroke-width="1.0" stroke-dasharray="3,3"/>
+  <line x1="284.0" y1="780.0" x2="284.0" y2="785.0" stroke="#334155" stroke-width="1.2"/>
+  <text x="284.0" y="798.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.0" font-weight="500" fill="#475569" text-anchor="middle">100 µs</text>
+  <line x1="319.5" y1="780.0" x2="319.5" y2="783.0" stroke="#94A3B8" stroke-width="0.9"/>
+  <line x1="366.5" y1="780.0" x2="366.5" y2="783.0" stroke="#94A3B8" stroke-width="0.9"/>
+  <line x1="402.0" y1="510" x2="402.0" y2="780.0" stroke="#E2E8F0" stroke-width="1.0" stroke-dasharray="3,3"/>
+  <line x1="402.0" y1="780.0" x2="402.0" y2="785.0" stroke="#334155" stroke-width="1.2"/>
+  <text x="402.0" y="798.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.0" font-weight="500" fill="#475569" text-anchor="middle">1 ms</text>
+  <line x1="437.5" y1="780.0" x2="437.5" y2="783.0" stroke="#94A3B8" stroke-width="0.9"/>
+  <line x1="484.5" y1="780.0" x2="484.5" y2="783.0" stroke="#94A3B8" stroke-width="0.9"/>
+  <line x1="520.0" y1="510" x2="520.0" y2="780.0" stroke="#E2E8F0" stroke-width="1.0" stroke-dasharray="3,3"/>
+  <line x1="520.0" y1="780.0" x2="520.0" y2="785.0" stroke="#334155" stroke-width="1.2"/>
+  <text x="520.0" y="798.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.0" font-weight="500" fill="#475569" text-anchor="middle">10 ms</text>
+  <path d="M 48.0 510 L 48.0 780.0 L 634 780.0" fill="none" stroke="#334155" stroke-width="1.35"/>
+  <g transform="translate(48.0, 517)">
+    <text x="4.0" y="10.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="11.3" font-weight="700" fill="#0F172A">Hybrid wait_burst Wake p50 (10ms idle)</text>
+    <rect x="412.0" y="-3.0" width="174.0" height="17" rx="8.5" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.1"/>
+    <text x="499.0" y="9.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.6" font-weight="700" fill="#2B6B20" text-anchor="middle">14.1× Faster · Deep Idle 0.00s</text>
+    <rect x="0" y="18.0" width="233.4" height="11.8" rx="2.8" fill="#3B77B6"/>
+    <text x="240.4" y="27.7" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.8" font-weight="600" fill="#1C548E">94.98 µs</text>
+    <rect x="0" y="33.6" width="97.6" height="13.4" rx="2.8" fill="#2E7D32"/>
+    <text x="104.6" y="44.9" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.3" font-weight="700" fill="#2B6B20">6.72 µs (Keep-Warm Futex)</text>
   </g>
-  <g transform="translate(676, 221)">
-    <text x="5.0" y="10.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="11.8" font-weight="700" fill="#0F172A">4P×4C Batch b=8 (Batch-FC)</text>
-    <rect x="498.0" y="-3" width="62" height="18" rx="9" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.1"/>
-    <text x="529.0" y="9.8" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.4" font-weight="700" fill="#2B6B20" text-anchor="middle">15.6×</text>
-    <rect x="0" y="17" width="20.2" height="8.8" rx="2.5" fill="#CBD5E1" stroke="#94A3B8" stroke-width="0.6"/>
-    <text x="26.7" y="24.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="500" fill="#64748B">5.31M/s</text>
-    <rect x="0" y="28" width="139.1" height="8.8" rx="2.5" fill="#93C5FD"/>
-    <text x="145.6" y="35.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="500" fill="#1D4ED8">36.60M/s</text>
-    <rect x="0" y="39" width="185.7" height="8.8" rx="2.5" fill="#3B77B6"/>
-    <text x="192.2" y="46.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="600" fill="#1C548E">48.86M/s</text>
-    <rect x="0" y="50" width="314.8" height="10.2" rx="2.5" fill="#2E7D32"/>
-    <text x="321.3" y="59.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.4" font-weight="700" fill="#2B6B20">82.85M/s</text>
+  <g transform="translate(48.0, 583)">
+    <text x="4.0" y="10.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="11.3" font-weight="700" fill="#0F172A">Hybrid wait_burst Wake p99</text>
+    <rect x="498.0" y="-3.0" width="88.0" height="17" rx="8.5" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.1"/>
+    <text x="542.0" y="9.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.6" font-weight="700" fill="#2B6B20" text-anchor="middle">-88.2% Tail</text>
+    <rect x="0" y="18.0" width="270.9" height="11.8" rx="2.8" fill="#3B77B6"/>
+    <text x="277.9" y="27.7" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.8" font-weight="600" fill="#1C548E">197.6 µs</text>
+    <rect x="0" y="33.6" width="161.5" height="13.4" rx="2.8" fill="#2E7D32"/>
+    <text x="168.5" y="44.9" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.3" font-weight="700" fill="#2B6B20">23.36 µs</text>
   </g>
-  <g transform="translate(676, 296)">
-    <text x="5.0" y="10.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="11.8" font-weight="700" fill="#0F172A">256 B Replay + CRC (drain)</text>
-    <rect x="436.0" y="-3" width="124" height="18" rx="9" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.1"/>
-    <text x="498.0" y="9.8" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.4" font-weight="700" fill="#2B6B20" text-anchor="middle">6.6× · 17.9 GiB/s</text>
-    <rect x="0" y="17" width="43.2" height="8.8" rx="2.5" fill="#CBD5E1" stroke="#94A3B8" stroke-width="0.6"/>
-    <text x="49.7" y="24.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="500" fill="#64748B">11.36M/s</text>
-    <rect x="0" y="28" width="70.9" height="8.8" rx="2.5" fill="#93C5FD"/>
-    <text x="77.4" y="35.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="500" fill="#1D4ED8">18.66M/s</text>
-    <rect x="0" y="39" width="170.1" height="8.8" rx="2.5" fill="#3B77B6"/>
-    <text x="176.6" y="46.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="600" fill="#1C548E">44.76M/s</text>
-    <rect x="0" y="50" width="285.4" height="10.2" rx="2.5" fill="#2E7D32"/>
-    <text x="291.9" y="59.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.4" font-weight="700" fill="#2B6B20">75.10M/s</text>
+  <g transform="translate(48.0, 649)">
+    <text x="4.0" y="10.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="11.3" font-weight="700" fill="#0F172A">4P×4C b=8 Publish p99.9 (Preheat Hit)</text>
+    <rect x="484.0" y="-3.0" width="102.0" height="17" rx="8.5" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.1"/>
+    <text x="535.0" y="9.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.6" font-weight="700" fill="#2B6B20" text-anchor="middle">-83.4% vs P04</text>
+    <rect x="0" y="18.0" width="172.3" height="11.8" rx="2.8" fill="#3B77B6"/>
+    <text x="179.3" y="27.7" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.8" font-weight="600" fill="#1C548E">28.86 µs</text>
+    <rect x="0" y="33.6" width="80.4" height="13.4" rx="2.8" fill="#2E7D32"/>
+    <text x="87.4" y="44.9" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.3" font-weight="700" fill="#2B6B20">4.80 µs</text>
   </g>
-  <g transform="translate(676, 371)">
-    <text x="5.0" y="10.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="11.8" font-weight="700" fill="#0F172A">1P×4C Thread Direct (b=1)</text>
-    <rect x="498.0" y="-3" width="62" height="18" rx="9" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.1"/>
-    <text x="529.0" y="9.8" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.4" font-weight="700" fill="#2B6B20" text-anchor="middle">9.1×</text>
-    <rect x="0" y="17" width="22.0" height="8.8" rx="2.5" fill="#CBD5E1" stroke="#94A3B8" stroke-width="0.6"/>
-    <text x="28.5" y="24.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="500" fill="#64748B">5.78M/s</text>
-    <rect x="0" y="28" width="38.5" height="8.8" rx="2.5" fill="#93C5FD"/>
-    <text x="45.0" y="35.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="500" fill="#1D4ED8">10.14M/s</text>
-    <rect x="0" y="39" width="54.0" height="8.8" rx="2.5" fill="#3B77B6"/>
-    <text x="60.5" y="46.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="600" fill="#1C548E">14.20M/s</text>
-    <rect x="0" y="50" width="199.0" height="10.2" rx="2.5" fill="#2E7D32"/>
-    <text x="205.5" y="59.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.4" font-weight="700" fill="#2B6B20">52.36M/s (excl 60.0M/s)</text>
+  <g transform="translate(48.0, 715)">
+    <text x="4.0" y="10.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="11.3" font-weight="700" fill="#0F172A">256 B Replay Catchup Time</text>
+    <rect x="484.0" y="-3.0" width="102.0" height="17" rx="8.5" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.1"/>
+    <text x="535.0" y="9.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.6" font-weight="700" fill="#2B6B20" text-anchor="middle">-48.1% vs P04</text>
+    <rect x="0" y="18.0" width="427.8" height="11.8" rx="2.8" fill="#3B77B6"/>
+    <text x="434.8" y="27.7" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.8" font-weight="600" fill="#1C548E">4.22 ms</text>
+    <rect x="0" y="33.6" width="394.2" height="13.4" rx="2.8" fill="#2E7D32"/>
+    <text x="401.2" y="44.9" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.3" font-weight="700" fill="#2B6B20">2.19 ms</text>
   </g>
-  <g transform="translate(676, 446)">
-    <text x="5.0" y="10.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="11.8" font-weight="700" fill="#0F172A">4P×4C Cross-Proc IPC (IPC-FC)</text>
-    <rect x="498.0" y="-3" width="62" height="18" rx="9" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.1"/>
-    <text x="529.0" y="9.8" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.4" font-weight="700" fill="#2B6B20" text-anchor="middle">3.4×</text>
-    <rect x="0" y="17" width="24.8" height="8.8" rx="2.5" fill="#CBD5E1" stroke="#94A3B8" stroke-width="0.6"/>
-    <text x="31.3" y="24.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="500" fill="#64748B">6.53M/s</text>
-    <rect x="0" y="28" width="28.3" height="8.8" rx="2.5" fill="#93C5FD"/>
-    <text x="34.8" y="35.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="500" fill="#1D4ED8">7.45M/s</text>
-    <rect x="0" y="39" width="38.8" height="8.8" rx="2.5" fill="#3B77B6"/>
-    <text x="45.3" y="46.6" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="9.8" font-weight="600" fill="#1C548E">10.22M/s</text>
-    <rect x="0" y="50" width="84.5" height="10.2" rx="2.5" fill="#2E7D32"/>
-    <text x="91.0" y="59.0" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="10.4" font-weight="700" fill="#2B6B20">22.24M/s</text>
+
+  <!-- Panel (d): Replay & Open-Loop Highlights -->
+  <rect x="672" y="468" width="620" height="346" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
+  <rect x="688" y="478" width="28" height="20" rx="5" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.2"/>
+  <text x="702.0" y="492.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="11.0" font-weight="700" fill="#2B6B20" text-anchor="middle">(d)</text>
+  <text x="724.0" y="492.5" font-family="'Georgia', 'Liberation Serif', 'DejaVu Serif', serif" font-size="13.0" font-weight="700" fill="#0F172A">Replay Peak Throughput &amp; 500k/s Open-Loop Highlights</text>
+  <line x1="692.0" y1="668.0" x2="692.0" y2="672.5" stroke="#334155" stroke-width="1.2"/>
+  <text x="692.0" y="684.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.8" font-weight="500" fill="#475569" text-anchor="middle">0</text>
+  <line x1="774.8" y1="510" x2="774.8" y2="668.0" stroke="#E2E8F0" stroke-width="1.0" stroke-dasharray="3,3"/>
+  <line x1="774.8" y1="668.0" x2="774.8" y2="672.5" stroke="#334155" stroke-width="1.2"/>
+  <text x="774.8" y="684.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.8" font-weight="500" fill="#475569" text-anchor="middle">30</text>
+  <line x1="857.6" y1="510" x2="857.6" y2="668.0" stroke="#E2E8F0" stroke-width="1.0" stroke-dasharray="3,3"/>
+  <line x1="857.6" y1="668.0" x2="857.6" y2="672.5" stroke="#334155" stroke-width="1.2"/>
+  <text x="857.6" y="684.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.8" font-weight="500" fill="#475569" text-anchor="middle">60</text>
+  <line x1="940.4" y1="510" x2="940.4" y2="668.0" stroke="#E2E8F0" stroke-width="1.0" stroke-dasharray="3,3"/>
+  <line x1="940.4" y1="668.0" x2="940.4" y2="672.5" stroke="#334155" stroke-width="1.2"/>
+  <text x="940.4" y="684.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.8" font-weight="500" fill="#475569" text-anchor="middle">90</text>
+  <line x1="1023.2" y1="510" x2="1023.2" y2="668.0" stroke="#E2E8F0" stroke-width="1.0" stroke-dasharray="3,3"/>
+  <line x1="1023.2" y1="668.0" x2="1023.2" y2="672.5" stroke="#334155" stroke-width="1.2"/>
+  <text x="1023.2" y="684.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.8" font-weight="500" fill="#475569" text-anchor="middle">120</text>
+  <line x1="1106.0" y1="510" x2="1106.0" y2="668.0" stroke="#E2E8F0" stroke-width="1.0" stroke-dasharray="3,3"/>
+  <line x1="1106.0" y1="668.0" x2="1106.0" y2="672.5" stroke="#334155" stroke-width="1.2"/>
+  <text x="1106.0" y="684.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.8" font-weight="500" fill="#475569" text-anchor="middle">150 M/s</text>
+  <path d="M 692.0 510 L 692.0 668.0 L 1278 668.0" fill="none" stroke="#334155" stroke-width="1.35"/>
+  <g transform="translate(692.0, 514)">
+    <text x="4.0" y="9.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="11.0" font-weight="700" fill="#0F172A">64 B Replay · poll Mode (CRC32C=ON)</text>
+    <rect x="452.0" y="-3.5" width="134.0" height="17" rx="8.5" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.1"/>
+    <text x="519.0" y="8.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.6" font-weight="700" fill="#2B6B20" text-anchor="middle">+20.2% · pk 95.6M/s</text>
+    <rect x="0" y="16.0" width="198.2" height="9.6" rx="2.5" fill="#3B77B6"/>
+    <text x="204.7" y="24.1" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.6" font-weight="600" fill="#1C548E">P04  71.8M/s</text>
+    <rect x="0" y="28.6" width="238.2" height="10.6" rx="2.5" fill="#2E7D32"/>
+    <text x="244.7" y="37.7" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.1" font-weight="700" fill="#2B6B20">P05  86.3M/s (pk 95.6M)</text>
+  </g>
+  <g transform="translate(692.0, 569)">
+    <text x="4.0" y="9.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="11.0" font-weight="700" fill="#0F172A">64 B Replay · drain Batch Mode</text>
+    <rect x="442.0" y="-3.5" width="144.0" height="17" rx="8.5" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.1"/>
+    <text x="514.0" y="8.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.6" font-weight="700" fill="#2B6B20" text-anchor="middle">8.55 GiB/s · pk 143.9M</text>
+    <rect x="0" y="16.0" width="386.7" height="10.6" rx="2.5" fill="#2E7D32"/>
+    <text x="393.2" y="25.1" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.1" font-weight="700" fill="#2B6B20">140.1M/s (8.55 GiB/s)</text>
+  </g>
+  <g transform="translate(692.0, 612)">
+    <text x="4.0" y="9.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="11.0" font-weight="700" fill="#0F172A">256 B Replay · poll vs drain (CRC32C=ON)</text>
+    <rect x="450.0" y="-3.5" width="136.0" height="17" rx="8.5" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.1"/>
+    <text x="518.0" y="8.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.6" font-weight="700" fill="#2B6B20" text-anchor="middle">18.01 GiB/s Bandwidth</text>
+    <rect x="0" y="16.0" width="154.3" height="9.6" rx="2.5" fill="#5FA452"/>
+    <text x="160.8" y="24.1" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.8" font-weight="600" fill="#2B6B20">poll   55.9M/s (13.65 GiB/s)</text>
+    <rect x="0" y="28.6" width="203.7" height="10.6" rx="2.5" fill="#2E7D32"/>
+    <text x="210.2" y="37.7" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.1" font-weight="700" fill="#2B6B20">drain  73.8M/s (18.01 GiB/s)</text>
+  </g>
+
+  <!-- Panel (d) Open-Loop 500k/s Sub-section -->
+  <line x1="690" y1="697" x2="1274" y2="697" stroke="#E2E8F0" stroke-width="1.1" stroke-dasharray="4,3"/>
+  <text x="692.0" y="715.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="11.0" font-weight="700" fill="#0F172A">500k/s Open-Loop · 1P×4C Hybrid (64B · preheat=on · 0 Errors)</text>
+  <g transform="translate(690.0, 726)">
+    <rect x="0" y="0" width="137" height="72" rx="8.5" fill="#EAF3FC" stroke="#3B77B6" stroke-width="1.4"/>
+    <text x="68.5" y="29.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="18.5" font-weight="700" fill="#1C548E" text-anchor="middle">80 ns</text>
+    <text x="68.5" y="47.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.2" font-weight="700" fill="#0F172A" text-anchor="middle">pub p50</text>
+    <text x="68.5" y="62.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.2" font-weight="500" fill="#475569" text-anchor="middle">p99.9 0.24 µs</text>
+  </g>
+  <g transform="translate(839.0, 726)">
+    <rect x="0" y="0" width="137" height="72" rx="8.5" fill="#EDF6EA" stroke="#4A8B3C" stroke-width="1.4"/>
+    <text x="68.5" y="29.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="18.5" font-weight="700" fill="#2B6B20" text-anchor="middle">168 ns</text>
+    <text x="68.5" y="47.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.2" font-weight="700" fill="#0F172A" text-anchor="middle">e2e_act p50</text>
+    <text x="68.5" y="62.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.2" font-weight="500" fill="#475569" text-anchor="middle">p99.9 0.35 µs</text>
+  </g>
+  <g transform="translate(988.0, 726)">
+    <rect x="0" y="0" width="137" height="72" rx="8.5" fill="#FDF5E6" stroke="#C98A3A" stroke-width="1.4"/>
+    <text x="68.5" y="29.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="18.5" font-weight="700" fill="#8E4A10" text-anchor="middle">0.71 µs</text>
+    <text x="68.5" y="47.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.2" font-weight="700" fill="#0F172A" text-anchor="middle">all_rdr p99.9</text>
+    <text x="68.5" y="62.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.2" font-weight="500" fill="#475569" text-anchor="middle">sched 0.58 µs</text>
+  </g>
+  <g transform="translate(1137.0, 726)">
+    <rect x="0" y="0" width="137" height="72" rx="8.5" fill="#F3EEF9" stroke="#7B5EA7" stroke-width="1.4"/>
+    <text x="68.5" y="29.0" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="18.5" font-weight="700" fill="#543682" text-anchor="middle">-83.3%</text>
+    <text x="68.5" y="47.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.2" font-weight="700" fill="#0F172A" text-anchor="middle">ctx switches</text>
+    <text x="68.5" y="62.5" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="9.2" font-weight="500" fill="#475569" text-anchor="middle">1,368 (vs ~8.2k)</text>
   </g>
 
   <!-- Footer Callout Box -->
-  <rect x="28" y="566" width="1224" height="36" rx="8" fill="#F6F7F9" stroke="#CBD5E1" stroke-width="1.2"/>
-  <rect x="35" y="573" width="4" height="22" rx="2" fill="#4A8B3C"/>
-  <text x="640.0" y="588.5" font-family="&#x27;Liberation Sans&#x27;, &#x27;DejaVu Sans&#x27;, sans-serif" font-size="11.2" font-weight="700" fill="#1E293B" text-anchor="middle">4 KiB Streaming 1,513 → 4,532 MiB/s (4.43 GiB/s, 3.0×)  ·  1P×1C Thread 2.46M → 10.07M/s (4.1×)  ·  1P×1C IPC 3.35M → 8.43M/s  ·  0 Errors / 100% Complete</text>
+  <rect x="28" y="830" width="1264" height="38" rx="8" fill="#F6F7F9" stroke="#CBD5E1" stroke-width="1.2"/>
+  <rect x="36" y="838" width="4" height="22" rx="2" fill="#4A8B3C"/>
+  <text x="662.0" y="853.2" font-family="'Liberation Sans', 'DejaVu Sans', sans-serif" font-size="10.4" font-weight="600" fill="#1E293B" text-anchor="middle">Note: P05 fixed 1P×4C harness lock-step false sharing via 64B-aligned cons_steady_recv, restoring genuine 179 ns e2e p50 (40.29M deliv/s) · 100% complete / 0 errors · 1.91M asserts</text>
 </svg>
