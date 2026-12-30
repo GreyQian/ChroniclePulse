@@ -150,9 +150,12 @@ RunResult run_threads_once(const BenchConfig& bc, size_t repeat_idx) {
     std::vector<Sequence> prod_slow_seq(bc.producers, 0);
     std::vector<SegmentId> prod_slow_seg(bc.producers, 0);
 
+    struct alignas(64) PaddedCounter {
+        uint64_t value = 0;
+    };
     std::vector<LatencyHistogram> cons_actual_hists(bc.consumers);
     std::vector<LatencyHistogram> cons_sched_hists(bc.consumers);
-    std::vector<uint64_t> cons_steady_recv(bc.consumers, 0);
+    std::vector<PaddedCounter> cons_steady_recv(bc.consumers);
 
     const uint64_t rate_per_p = (bc.target_rate > 0) ? std::max<uint64_t>(1, bc.target_rate / bc.producers) : 0;
     const double interval_ns = (rate_per_p > 0) ? (1e9 / static_cast<double>(rate_per_p)) : 0.0;
@@ -358,7 +361,7 @@ RunResult run_threads_once(const BenchConfig& bc, size_t repeat_idx) {
                     if ((hdr.flags & 1U) != 0U) {
                         if (recv_ns >= hdr.t1_ns) cons_actual_hists[c].record(recv_ns - hdr.t1_ns);
                         if (recv_ns >= hdr.t0_ns) cons_sched_hists[c].record(recv_ns - hdr.t0_ns);
-                        ++cons_steady_recv[c];
+                        ++cons_steady_recv[c].value;
                     }
                 }
                 ++got;
@@ -452,7 +455,7 @@ RunResult run_threads_once(const BenchConfig& bc, size_t repeat_idx) {
 
     uint64_t total_deliv = 0;
     for (size_t c = 0; c < bc.consumers; ++c) {
-        total_deliv += cons_steady_recv[c];
+        total_deliv += cons_steady_recv[c].value;
         out.e2e_actual_hist.merge(cons_actual_hists[c]);
         out.e2e_sched_hist.merge(cons_sched_hists[c]);
     }

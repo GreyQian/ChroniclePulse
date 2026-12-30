@@ -264,8 +264,13 @@ public:
         return next_offset;
     }
 
+    struct StagedCommit {
+        uint64_t offset;
+        uint64_t committed_word;
+    };
+
     // Exclusive-writer single-pass fused copy+pad+CRC32C commit with optional seq_cst XCHG
-    // (simultaneously publishes Committed and establishes StoreLoad barrier for Dekker wakeup!).
+    // (when seq_cst_commit == false, caller relies on asymmetric MEMBARRIER_CMD_GLOBAL_EXPEDITED).
     [[nodiscard]] static inline uint64_t write_and_commit_exclusive_unchecked(
         uint8_t* base,
         uint64_t offset,
@@ -281,7 +286,7 @@ public:
         uint32_t payload_crc = 0U;
         if (payload_len > 0) [[likely]] {
             if (use_crc) {
-                payload_crc = copy_and_crc32c_padded(
+                payload_crc = copy_and_crc32c_inline(
                     dst, payload_data, payload_len, static_cast<size_t>(padded_len));
             } else {
                 if (padded_len > payload_len) {
@@ -315,6 +320,153 @@ public:
                 .store(committed_word, std::memory_order_release);
         }
         return next_offset;
+    }
+
+    // Sole-writer uncontended single-pass fused copy+pad+CRC32C commit (regular Appender fast path).
+    [[nodiscard]] static inline uint64_t write_and_commit_fused_unchecked(
+        uint8_t* base,
+        uint64_t offset,
+        Sequence sequence,
+        const void* payload_data,
+        size_t payload_len,
+        uint64_t padded_len,
+        uint64_t total_size,
+        bool use_crc) noexcept {
+        return write_and_commit_exclusive_unchecked(
+            base, offset, sequence, payload_data, payload_len, padded_len, total_size,
+            use_crc, /*seq_cst_commit=*/false);
+    }
+
+    // Two-Phase Deferred-Commit Phase 1 (precomputed CRC):
+    // Stages payload + non-state header fields without publishing state_word, keeping Rec[0]
+    // Empty(0) so spinning readers generate zero RFO snoops during copies. For Rec[1..N-1],
+    // explicitly zeroes own state_word = Empty(0) (same CL as header) for X01-b anti-ghost safety.
+    [[nodiscard]] static inline uint64_t stage_record_deferred_unchecked(
+        uint8_t* base,
+        uint64_t offset,
+        Sequence sequence,
+        const void* payload_data,
+        size_t payload_len,
+        uint64_t padded_len,
+        uint64_t total_size,
+        bool use_crc,
+        uint32_t precomputed_crc,
+        bool clear_own_state_empty,
+        StagedCommit& out_commit) noexcept {
+        const uint64_t next_offset = offset + total_size;
+        uint8_t* dst = base + offset + kRecordHeaderSize;
+        if (payload_len > 0) [[likely]] {
+            if (padded_len > payload_len) {
+                const uint64_t zero64 = 0ULL;
+                std::memcpy(dst + padded_len - sizeof(uint64_t), &zero64, sizeof(uint64_t));
+            }
+            copy_payload_fast(dst, payload_data, payload_len);
+        }
+
+        const uint8_t flags = use_crc ? kRecordFlagHasCrc32c : 0U;
+        const uint32_t payload_crc = use_crc ? precomputed_crc : 0U;
+        const uint64_t committed_word =
+            make_state_word(RecordState::Committed, flags, payload_len);
+        const uint32_t header_crc =
+            compute_record_header_crc(committed_word, sequence, payload_crc, 0);
+
+        auto* hdr = reinterpret_cast<RecordHeader*>(base + offset);
+        if (clear_own_state_empty) {
+            std::atomic_ref<uint64_t>(hdr->state_word)
+                .store(make_state_word(RecordState::Empty, 0, 0), std::memory_order_relaxed);
+        }
+        hdr->sequence = sequence;
+        hdr->payload_crc32c = payload_crc;
+        hdr->header_crc32c = header_crc;
+        hdr->aux = 0;
+
+        out_commit.offset = offset;
+        out_commit.committed_word = committed_word;
+        return next_offset;
+    }
+
+    // Two-Phase Deferred-Commit Phase 1 (fused copy+pad+CRC32C for ExclusiveAppender batch).
+    [[nodiscard]] static inline uint64_t stage_record_fused_deferred_unchecked(
+        uint8_t* base,
+        uint64_t offset,
+        Sequence sequence,
+        const void* payload_data,
+        size_t payload_len,
+        uint64_t padded_len,
+        uint64_t total_size,
+        bool use_crc,
+        bool clear_own_state_empty,
+        StagedCommit& out_commit) noexcept {
+        const uint64_t next_offset = offset + total_size;
+        uint8_t* dst = base + offset + kRecordHeaderSize;
+        uint32_t payload_crc = 0U;
+        if (payload_len > 0) [[likely]] {
+            if (use_crc) {
+                payload_crc = copy_and_crc32c_inline(
+                    dst, payload_data, payload_len, static_cast<size_t>(padded_len));
+            } else {
+                if (padded_len > payload_len) {
+                    const uint64_t zero64 = 0ULL;
+                    std::memcpy(dst + padded_len - sizeof(uint64_t), &zero64, sizeof(uint64_t));
+                }
+                copy_payload_fast(dst, payload_data, payload_len);
+            }
+        }
+
+        const uint8_t flags = use_crc ? kRecordFlagHasCrc32c : 0U;
+        const uint64_t committed_word =
+            make_state_word(RecordState::Committed, flags, payload_len);
+        const uint32_t header_crc =
+            compute_record_header_crc(committed_word, sequence, payload_crc, 0);
+
+        auto* hdr = reinterpret_cast<RecordHeader*>(base + offset);
+        if (clear_own_state_empty) {
+            std::atomic_ref<uint64_t>(hdr->state_word)
+                .store(make_state_word(RecordState::Empty, 0, 0), std::memory_order_relaxed);
+        }
+        hdr->sequence = sequence;
+        hdr->payload_crc32c = payload_crc;
+        hdr->header_crc32c = header_crc;
+        hdr->aux = 0;
+
+        out_commit.offset = offset;
+        out_commit.committed_word = committed_word;
+        return next_offset;
+    }
+
+    // Two-Phase Deferred-Commit Phase 2:
+    // Writes final anti-ghost sentinel at sentinel_offset (Rec[N].state_word = Empty(0)),
+    // then sweeps Rec[0..count-1].state_word = Committed in strict forward order (100% X01-a/b/c).
+    static inline void publish_deferred_commits_unchecked(
+        uint8_t* base,
+        uint64_t sentinel_offset,
+        const StagedCommit* commits,
+        size_t count,
+        bool seq_cst_last = false) noexcept {
+        if (count == 0) [[unlikely]] {
+            return;
+        }
+        auto* sentinel_hdr = reinterpret_cast<RecordHeader*>(base + sentinel_offset);
+        std::atomic_ref<uint64_t>(sentinel_hdr->state_word)
+            .store(make_state_word(RecordState::Empty, 0, 0), std::memory_order_relaxed);
+
+        if (seq_cst_last) {
+            const size_t last = count - 1;
+            for (size_t i = 0; i < last; ++i) {
+                auto* hdr = reinterpret_cast<RecordHeader*>(base + commits[i].offset);
+                std::atomic_ref<uint64_t>(hdr->state_word)
+                    .store(commits[i].committed_word, std::memory_order_release);
+            }
+            auto* last_hdr = reinterpret_cast<RecordHeader*>(base + commits[last].offset);
+            (void)std::atomic_ref<uint64_t>(last_hdr->state_word)
+                .exchange(commits[last].committed_word, std::memory_order_seq_cst);
+        } else {
+            for (size_t i = 0; i < count; ++i) {
+                auto* hdr = reinterpret_cast<RecordHeader*>(base + commits[i].offset);
+                std::atomic_ref<uint64_t>(hdr->state_word)
+                    .store(commits[i].committed_word, std::memory_order_release);
+            }
+        }
     }
 
     // Copy-path write and atomic release commit (with fault injection hooks).

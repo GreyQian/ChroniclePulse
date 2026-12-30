@@ -194,15 +194,20 @@ struct alignas(8) CheckpointFile {
 static_assert(sizeof(CheckpointFile) == 128);
 static_assert(offsetof(CheckpointFile, crc32c) == 124);
 
-inline constexpr size_t kMaxIpcFcSlots = 10;
-inline constexpr size_t kIpcFcMaxInlineBytes = 256;
+inline constexpr size_t kMaxIpcFcSlots = 5;
+inline constexpr size_t kIpcFcMaxInlineBytes = 576;
+inline constexpr size_t kIpcFcMaxBatchItems = 8;
+inline constexpr size_t kIpcFcBatchHeaderBytes = kIpcFcMaxBatchItems * sizeof(uint32_t);
+inline constexpr size_t kIpcFcMaxBatchPayloadBytes =
+    kIpcFcMaxInlineBytes - kIpcFcBatchHeaderBytes;
 inline constexpr uint32_t kIpcFcFlagUseCrc = 1U << 0U;
 inline constexpr uint32_t kIpcFcFlagFsyncEveryRecord = 1U << 1U;
+inline constexpr uint32_t kIpcFcFlagBatch = 1U << 2U;
 
 enum class IpcFcState : uint32_t {
     Idle = 0,
     Pending = 1,
-    Claimed = 2,
+    // Value 2 (legacy Claimed) intentionally unused in P05 Lock-Owned Zero-CAS protocol.
     Done = 3,
     Fallback = 4,
     SyncError = 5,
@@ -218,23 +223,39 @@ struct alignas(64) IpcFcHeader {
 static_assert(sizeof(IpcFcHeader) == 64);
 
 struct alignas(64) IpcFcSlot {
-    // Cache line 0 (64 B): cross-process combining coordination & results
+    // Cache line 0 (64 B): Peer -> Combiner request metadata + state.
+    // Combiner NEVER writes CL0 until final Done/Fallback/SyncError release store!
     uint32_t state;
     uint32_t req_gen;
     uint32_t payload_len;
     uint32_t precomputed_crc;
-    uint64_t result_seq;
-    uint64_t result_seg_id;
-    uint64_t result_offset;
     uint32_t flags;
     int32_t owner_pid;
+    uint16_t item_count;
+    uint16_t reserved0;
+    uint16_t item_lens[kIpcFcMaxBatchItems];
+    uint8_t pad0[20];
+
+    // Cache line 1 (64 B): Combiner -> Peer result metadata (isolated from CL0).
+    // Peer NEVER writes CL1; reads CL1 only after observing state == Done/SyncError!
+    alignas(64) uint64_t result_seq;
+    uint64_t result_seg_id;
+    uint64_t result_offset;
+    uint32_t result_gen;
+    uint32_t result_count;
     int32_t sync_errno;
-    uint32_t reserved0;
-    uint64_t reserved1;
-    // Cache lines 1..4 (256 B): self-contained inline payload staging
-    uint8_t payload[kIpcFcMaxInlineBytes];
+    uint32_t reserved1;
+    uint8_t pad1[24];
+
+    // Cache lines 2..10 (576 B): self-contained inline payload staging.
+    // - Single append (item_count == 1): payload[0 .. payload_len)
+    // - Batch append (kIpcFcFlagBatch): payload[0..31] = uint32_t item_crcs[8],
+    //   payload[32..575] = concatenated item payloads (<= 544 B, fits b=8 x 64 B!)
+    alignas(64) uint8_t payload[kIpcFcMaxInlineBytes];
 };
-static_assert(sizeof(IpcFcSlot) == 320);
+static_assert(sizeof(IpcFcSlot) == 704);
+static_assert(offsetof(IpcFcSlot, result_seq) == 64);
+static_assert(offsetof(IpcFcSlot, payload) == 128);
 
 struct alignas(64) ControlBlock {
     // Cache line 0: identity & health
@@ -262,10 +283,11 @@ struct alignas(64) ControlBlock {
     uint64_t hint_epoch;
     uint8_t pad3[24];
 
-    // Cache line 4: cross-process futex wait/notify channel
+    // Cache line 4: cross-process futex wait/notify channel + asymmetric membarrier flag
     alignas(64) uint32_t notify_seq;
     uint32_t waiter_count;
-    uint8_t pad4[56];
+    uint32_t exclusive_membarrier_active;
+    uint8_t pad4[52];
 
     // Cache lines 5-6: preheater handoff slot
     alignas(64) uint32_t preheat_state;     // 0=Idle, 1=Preparing, 2=Ready
@@ -285,10 +307,8 @@ struct alignas(64) ControlBlock {
     // Cache line 8: cross-process Flat Combining header (offsets 512..575)
     alignas(64) IpcFcHeader ipc_fc_header;
 
-    // Cache lines 9..58: 10 cross-process Flat Combining slots (offsets 576..3775)
+    // Cache lines 9..63: 5 split-CL cross-process Flat Combining slots (offsets 576..4095)
     alignas(64) IpcFcSlot ipc_fc_slots[kMaxIpcFcSlots];
-
-    uint8_t rest[4096 - 3776];
 };
 static_assert(sizeof(ControlBlock) == 4096);
 static_assert(offsetof(ControlBlock, write_mutex) == 64);

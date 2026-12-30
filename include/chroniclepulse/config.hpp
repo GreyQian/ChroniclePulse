@@ -37,8 +37,10 @@ enum class WaitStrategyType : uint8_t {
 struct WaitStrategyConfig {
     WaitStrategyType type = WaitStrategyType::Hybrid;
     uint32_t spin_iterations = 100;
-    uint32_t yield_iterations = 12;   // WAITPKG: 4x C0.1 (100k cyc) + 8x C0.2 (100k cyc) (~324us)
-    uint32_t futex_timeout_us = 0;    // 0 = use full remaining poll_wait() timeout (no spurious 1-2ms wakeups)
+    uint32_t yield_iterations = 12;          // WAITPKG: 4x C0.1 (100k cyc) + 8x C0.2 (100k cyc) (~324us)
+    uint32_t futex_timeout_us = 0;           // 0 = adaptive keep-warm -> unbounded deep sleep; >0 = static cap
+    uint32_t futex_keepwarm_window_ms = 50;  // Keep core in shallow C1E for 50ms after activity (0 = immediate deep sleep)
+    uint32_t futex_keepwarm_interval_us = 500;  // <600us C6 target residency on Alder Lake+ (prevents C6/C8/C10 exit spikes)
 };
 
 struct PreheaterConfig {

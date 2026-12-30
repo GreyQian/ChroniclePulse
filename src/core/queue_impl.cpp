@@ -10,6 +10,11 @@
 #include <mutex>
 #include <unistd.h>
 
+#if defined(__linux__) && !defined(__SANITIZE_THREAD__)
+#include <linux/membarrier.h>
+#include <sys/syscall.h>
+#endif
+
 namespace chroniclepulse::detail {
 
 namespace {
@@ -39,6 +44,23 @@ uint64_t compute_spacing_mask(uint32_t spacing) noexcept {
     return 0ULL;
 }
 
+bool try_register_global_expedited_membarrier() noexcept {
+#if defined(__linux__) && !defined(__SANITIZE_THREAD__) && defined(SYS_membarrier) && \
+    defined(MEMBARRIER_CMD_REGISTER_GLOBAL_EXPEDITED)
+    static std::atomic<int> g_membarrier_state{0};  // 0=untested, 1=ok, -1=unavailable
+    int st = g_membarrier_state.load(std::memory_order_acquire);
+    if (st != 0) {
+        return st == 1;
+    }
+    const long rc = ::syscall(SYS_membarrier, MEMBARRIER_CMD_REGISTER_GLOBAL_EXPEDITED, 0U, 0);
+    const int new_st = (rc == 0) ? 1 : -1;
+    g_membarrier_state.store(new_st, std::memory_order_release);
+    return new_st == 1;
+#else
+    return false;
+#endif
+}
+
 }  // namespace
 
 QueueImpl::~QueueImpl() {
@@ -47,9 +69,11 @@ QueueImpl::~QueueImpl() {
 
 AppenderState::AppenderState(QueueImpl* owner, bool exclusive) noexcept
     : metrics_owner(owner),
+      cached_cb(owner ? owner->control().mutable_block() : nullptr),
       metrics_stripe(owner ? owner->metrics().acquire_writer_stripe() : 0),
       fc_slot((owner && !exclusive) ? owner->acquire_fc_slot() : kNoFcSlot),
-      is_exclusive(exclusive) {}
+      is_exclusive(exclusive),
+      use_excl_membarrier(exclusive && owner != nullptr && owner->exclusive_membarrier_enabled()) {}
 
 AppenderState::~AppenderState() {
     if (metrics_owner != nullptr) {
@@ -62,7 +86,7 @@ AppenderState::~AppenderState() {
 }
 
 size_t QueueImpl::acquire_fc_slot() noexcept {
-    active_appenders_.fetch_add(1, std::memory_order_relaxed);
+    active_appenders_.fetch_add(1, std::memory_order_acq_rel);
     for (size_t i = 0; i < kMaxFcSlots; ++i) {
         bool expected = false;
         if (fc_slots_[i].claimed.compare_exchange_strong(
@@ -88,7 +112,7 @@ void QueueImpl::release_fc_slot(size_t slot_idx) noexcept {
                                         std::memory_order_relaxed);
         fc_slots_[slot_idx].claimed.store(false, std::memory_order_release);
     }
-    active_appenders_.fetch_sub(1, std::memory_order_relaxed);
+    active_appenders_.fetch_sub(1, std::memory_order_release);
 }
 
 void QueueImpl::activate_ipc_fc_slot_locked() noexcept {
@@ -101,6 +125,10 @@ void QueueImpl::activate_ipc_fc_slot_locked() noexcept {
         auto& slot = cb->ipc_fc_slots[s];
         std::atomic_ref<uint32_t>(slot.state)
             .store(static_cast<uint32_t>(IpcFcState::Idle), std::memory_order_relaxed);
+        slot.req_gen = 0U;
+        slot.item_count = 0U;
+        std::atomic_ref<uint32_t>(slot.result_gen).store(0U, std::memory_order_relaxed);
+        slot.result_count = 0U;
         std::atomic_ref<uint64_t>(slot.result_seq)
             .store(kInvalidSequence, std::memory_order_relaxed);
         slot.owner_pid = cached_pid();
@@ -162,6 +190,9 @@ Status QueueImpl::register_appender(bool exclusive) {
             release_write_lock();
         }
         control_.set_exclusive_writer_active(true);
+        const bool mb_ok = try_register_global_expedited_membarrier();
+        control_.set_exclusive_membarrier_active(mb_ok);
+        exclusive_membarrier_enabled_.store(mb_ok, std::memory_order_release);
         exclusive_writer_held_ = true;
         return Status::Ok();
     }
@@ -212,6 +243,8 @@ void QueueImpl::unregister_appender(bool exclusive) noexcept {
     std::lock_guard<std::mutex> lk(writer_lock_mu_);
     if (exclusive) {
         if (exclusive_writer_held_) {
+            exclusive_membarrier_enabled_.store(false, std::memory_order_release);
+            control_.set_exclusive_membarrier_active(false);
             control_.set_exclusive_writer_active(false);
             exclusive_writer_held_ = false;
             writer_lock_.unlock();
@@ -229,8 +262,8 @@ void QueueImpl::unregister_appender(bool exclusive) noexcept {
 
 TailerState::TailerState(QueueImpl* owner) noexcept
     : BiasedRefBase<TailerState>(0),
-      metrics_stripe(owner ? owner->metrics().acquire_reader_stripe() : 0),
-      metrics_owner(owner) {}
+      metrics_owner(owner),
+      metrics_stripe(static_cast<uint32_t>(owner ? owner->metrics().acquire_reader_stripe() : 0)) {}
 
 TailerState::~TailerState() {
     if (cached_pin != nullptr) {
@@ -267,6 +300,8 @@ void QueueImpl::close() noexcept {
         std::lock_guard<std::mutex> wlk(writer_lock_mu_);
         release_ipc_fc_slot_if_held();
         if (exclusive_writer_held_) {
+            exclusive_membarrier_enabled_.store(false, std::memory_order_release);
+            control_.set_exclusive_membarrier_active(false);
             control_.set_exclusive_writer_active(false);
             exclusive_writer_held_ = false;
         }
@@ -780,29 +815,112 @@ Status QueueImpl::recover_tail_locked(bool need_mark_consistent) {
 
     control_.store_tail_hints(seg_id, offset, expected_seq, prev_offset);
 
-    // 3-Case Cross-Process IPC-FC Claimed-Slot Recovery:
-    // Because a live Combiner writes `(result_seg_id, result_offset, result_seq = cur_seq)` BEFORE
-    // committing `cur_seq` and transitions all Claimed slots to Done/Fallback BEFORE unlocking,
-    // any Claimed slot observed during EOWNERDEAD recovery has an exact authoritative disposition:
-    //   Case 1 (rseq == kInvalidSequence): Combiner died before writing segment -> Fallback.
-    //   Case 2 (rseq < expected_seq):      Record IS authoritatively Committed -> (sync if needed) Done.
-    //   Case 3 (rseq >= expected_seq):     Combiner died before release commit -> Fallback.
+    // 4-Case Exact-Once Cross-Process IPC-FC Pending-Slot Recovery (Lock-Owned Zero-CAS):
+    // Under Lock-Owned Zero-CAS, ONLY the write_mutex holder transitions slots out of Pending,
+    // writes CL1 `(result_seg_id, result_offset, result_seq, result_count, result_gen = req_gen)`
+    // BEFORE Phase-2 commits, and resolves all served slots to Done/SyncError BEFORE unlock_write().
+    // Capturing `pre_completion_seq = expected_seq` cleanly partitions every Pending slot's
+    // disjoint interval `[rseq, rseq + rcount)` into 4 exact-once dispositions:
+    //   Case 1 (rgen != req_gen || rgen == 0 || rseq == kInvalid || rcount == 0):
+    //       Combiner died before staging CL1 -> Fallback.
+    //   Case 2 (rseq >= pre_completion_seq):
+    //       Combiner died before committing Rec[0] -> Fallback.
+    //   Case 3 (rseq + rcount <= pre_completion_seq):
+    //       All rcount records committed -> (fdatasync if needed) Done / SyncError.
+    //   Case 4 (rseq < pre_completion_seq < rseq + rcount):
+    //       Unique batch slot interrupted mid-Phase-2! Complete untouched suffix
+    //       [done_k .. rcount-1] on the same segment -> update tail hints -> Done / SyncError!
     ControlBlock* mut_cb = control_.mutable_block();
     if (mut_cb != nullptr) {
+        std::atomic_ref<uint32_t>(mut_cb->exclusive_membarrier_active)
+            .store(0U, std::memory_order_release);
+        const Sequence pre_completion_seq = expected_seq;
+        enum class SlotDisp : uint8_t { Skip = 0, Fallback = 1, Committed = 2 };
+        SlotDisp disp[kMaxIpcFcSlots]{};
         bool any_fsync_peer_committed = false;
+
         for (size_t s = 0; s < kMaxIpcFcSlots; ++s) {
             auto& slot = mut_cb->ipc_fc_slots[s];
             auto st_ref = std::atomic_ref<uint32_t>(slot.state);
-            if (st_ref.load(std::memory_order_acquire) ==
-                static_cast<uint32_t>(IpcFcState::Claimed)) {
-                const Sequence rseq =
-                    std::atomic_ref<uint64_t>(slot.result_seq).load(std::memory_order_acquire);
-                if (rseq != kInvalidSequence && rseq < expected_seq &&
-                    (slot.flags & kIpcFcFlagFsyncEveryRecord) != 0U) {
+            if (st_ref.load(std::memory_order_acquire) !=
+                static_cast<uint32_t>(IpcFcState::Pending)) {
+                continue;
+            }
+            const uint32_t req_gen = slot.req_gen;
+            const uint32_t rgen =
+                std::atomic_ref<uint32_t>(slot.result_gen).load(std::memory_order_acquire);
+            const Sequence rseq =
+                std::atomic_ref<uint64_t>(slot.result_seq).load(std::memory_order_acquire);
+            const uint32_t rcount = slot.result_count;
+
+            if (req_gen == 0U || rgen != req_gen || rseq == kInvalidSequence || rcount == 0U) {
+                disp[s] = SlotDisp::Fallback;
+                continue;
+            }
+            if (rseq >= pre_completion_seq) {
+                disp[s] = SlotDisp::Fallback;
+                continue;
+            }
+            if (rseq + rcount <= pre_completion_seq) {
+                disp[s] = SlotDisp::Committed;
+                if ((slot.flags & kIpcFcFlagFsyncEveryRecord) != 0U) {
                     any_fsync_peer_committed = true;
                 }
+                continue;
+            }
+
+            // Case 4: Partial batch commit (rseq < pre_completion_seq < rseq + rcount).
+            // Finish committing the remaining items [done_k .. rcount - 1] from slot.payload.
+            const uint32_t done_k = static_cast<uint32_t>(pre_completion_seq - rseq);
+            const bool is_batch = (slot.flags & kIpcFcFlagBatch) != 0U;
+            if (!is_batch || rcount > kIpcFcMaxBatchItems || slot.result_seg_id != seg_id) {
+                control_.mark_corrupted(seg_id, offset, expected_seq, ErrorCode::CorruptedData);
+                return Status::Error(ErrorCode::CorruptedData,
+                                     "corrupted IPC-FC batch slot during EOWNERDEAD recovery");
+            }
+            size_t total_len_check = 0;
+            size_t payload_cursor = 0;
+            for (uint32_t j = 0; j < rcount; ++j) {
+                total_len_check += slot.item_lens[j];
+                if (j < done_k) {
+                    payload_cursor += slot.item_lens[j];
+                }
+            }
+            if (total_len_check > kIpcFcMaxBatchPayloadBytes) {
+                control_.mark_corrupted(seg_id, offset, expected_seq, ErrorCode::CorruptedData);
+                return Status::Error(ErrorCode::CorruptedData,
+                                     "IPC-FC batch payload length overflow during recovery");
+            }
+            uint32_t item_crcs[kIpcFcMaxBatchItems]{};
+            std::memcpy(item_crcs, slot.payload, kIpcFcBatchHeaderBytes);
+            const uint8_t* pay_base = slot.payload + kIpcFcBatchHeaderBytes;
+            const ChecksumMode peer_cm =
+                ((slot.flags & kIpcFcFlagUseCrc) != 0U && verify_crc) ? ChecksumMode::Crc32c
+                                                                      : ChecksumMode::None;
+
+            for (uint32_t j = done_k; j < rcount; ++j) {
+                const uint16_t ilen = slot.item_lens[j];
+                const ByteSpan span(reinterpret_cast<const std::byte*>(pay_base + payload_cursor),
+                                    ilen);
+                auto next_res = seg->write_and_commit(
+                    offset, expected_seq, span, peer_cm, item_crcs[j],
+                    peer_cm == ChecksumMode::Crc32c);
+                if (!next_res) {
+                    control_.mark_corrupted(seg_id, offset, expected_seq, next_res.error_code());
+                    return next_res.status();
+                }
+                prev_offset = offset;
+                offset = next_res.value();
+                expected_seq += 1;
+                payload_cursor += ilen;
+            }
+            control_.store_tail_hints(seg_id, offset, expected_seq, prev_offset);
+            disp[s] = SlotDisp::Committed;
+            if ((slot.flags & kIpcFcFlagFsyncEveryRecord) != 0U) {
+                any_fsync_peer_committed = true;
             }
         }
+
         int fsync_err = 0;
         bool fsync_ok = true;
         if (any_fsync_peer_committed) {
@@ -813,25 +931,23 @@ Status QueueImpl::recover_tail_locked(bool need_mark_consistent) {
             }
         }
         for (size_t s = 0; s < kMaxIpcFcSlots; ++s) {
+            if (disp[s] == SlotDisp::Skip) {
+                continue;
+            }
             auto& slot = mut_cb->ipc_fc_slots[s];
             auto st_ref = std::atomic_ref<uint32_t>(slot.state);
-            if (st_ref.load(std::memory_order_acquire) ==
-                static_cast<uint32_t>(IpcFcState::Claimed)) {
-                const Sequence rseq =
-                    std::atomic_ref<uint64_t>(slot.result_seq).load(std::memory_order_acquire);
-                if (rseq != kInvalidSequence && rseq < expected_seq) {
-                    if ((slot.flags & kIpcFcFlagFsyncEveryRecord) != 0U && !fsync_ok) {
-                        slot.sync_errno = fsync_err;
-                        st_ref.store(static_cast<uint32_t>(IpcFcState::SyncError),
-                                     std::memory_order_release);
-                    } else {
-                        st_ref.store(static_cast<uint32_t>(IpcFcState::Done),
-                                     std::memory_order_release);
-                    }
+            if (disp[s] == SlotDisp::Committed) {
+                if ((slot.flags & kIpcFcFlagFsyncEveryRecord) != 0U && !fsync_ok) {
+                    slot.sync_errno = fsync_err;
+                    st_ref.store(static_cast<uint32_t>(IpcFcState::SyncError),
+                                 std::memory_order_release);
                 } else {
-                    st_ref.store(static_cast<uint32_t>(IpcFcState::Fallback),
+                    st_ref.store(static_cast<uint32_t>(IpcFcState::Done),
                                  std::memory_order_release);
                 }
+            } else {
+                st_ref.store(static_cast<uint32_t>(IpcFcState::Fallback),
+                             std::memory_order_release);
             }
         }
         std::atomic_ref<uint32_t>(mut_cb->ipc_fc_header.combiner_epoch)
@@ -867,33 +983,27 @@ Status QueueImpl::recover_tail_after_owner_dead_locked() {
     return recover_tail_locked(/*need_mark_consistent=*/true);
 }
 
+ErrorCode QueueImpl::handle_owner_dead_fast(int& out_sys_errno) noexcept {
+    auto rec = recover_tail_after_owner_dead_locked();
+    if (!rec.ok()) {
+        // Intentionally unlock WITHOUT pthread_mutex_consistent -> ENOTRECOVERABLE!
+        control_.unlock_write();
+        out_sys_errno = rec.sys_errno;
+        return rec.error_code();
+    }
+    return ErrorCode::Ok;
+}
+
 ErrorCode QueueImpl::acquire_write_lock_fast(int& out_sys_errno) noexcept {
     out_sys_errno = 0;
     if (is_read_only()) [[unlikely]] {
         return ErrorCode::PermissionDenied;
     }
-    if (control_.is_corrupted()) [[unlikely]] {
-        return ErrorCode::CorruptedData;
+    ControlBlock* cb = control_.mutable_block();
+    if (cb == nullptr) [[unlikely]] {
+        return ErrorCode::PermissionDenied;
     }
-    bool owner_dead = false;
-    const ErrorCode ec = control_.lock_write_fast(owner_dead, out_sys_errno);
-    if (ec != ErrorCode::Ok) [[unlikely]] {
-        return ec;
-    }
-    if (owner_dead) [[unlikely]] {
-        auto rec = recover_tail_after_owner_dead_locked();
-        if (!rec.ok()) {
-            // Intentionally unlock WITHOUT pthread_mutex_consistent -> ENOTRECOVERABLE!
-            control_.unlock_write();
-            out_sys_errno = rec.sys_errno;
-            return rec.error_code();
-        }
-    }
-    if (control_.is_corrupted()) [[unlikely]] {
-        control_.unlock_write();
-        return ErrorCode::CorruptedData;
-    }
-    return ErrorCode::Ok;
+    return acquire_write_lock_fast_cb(cb, out_sys_errno);
 }
 
 ErrorCode QueueImpl::try_acquire_write_lock_fast(bool& out_acquired, int& out_sys_errno) noexcept {
@@ -902,29 +1012,11 @@ ErrorCode QueueImpl::try_acquire_write_lock_fast(bool& out_acquired, int& out_sy
     if (is_read_only()) [[unlikely]] {
         return ErrorCode::PermissionDenied;
     }
-    if (control_.is_corrupted()) [[unlikely]] {
-        return ErrorCode::CorruptedData;
+    ControlBlock* cb = control_.mutable_block();
+    if (cb == nullptr) [[unlikely]] {
+        return ErrorCode::PermissionDenied;
     }
-    bool owner_dead = false;
-    const ErrorCode ec = control_.try_lock_write_fast(out_acquired, owner_dead, out_sys_errno);
-    if (ec != ErrorCode::Ok || !out_acquired) {
-        return ec;
-    }
-    if (owner_dead) [[unlikely]] {
-        auto rec = recover_tail_after_owner_dead_locked();
-        if (!rec.ok()) {
-            control_.unlock_write();
-            out_acquired = false;
-            out_sys_errno = rec.sys_errno;
-            return rec.error_code();
-        }
-    }
-    if (control_.is_corrupted()) [[unlikely]] {
-        control_.unlock_write();
-        out_acquired = false;
-        return ErrorCode::CorruptedData;
-    }
-    return ErrorCode::Ok;
+    return try_acquire_write_lock_fast_cb(cb, out_acquired, out_sys_errno);
 }
 
 Status QueueImpl::status_from_lock_error(ErrorCode ec, int sys_errno) const {

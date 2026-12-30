@@ -100,7 +100,9 @@ int main(int argc, char** argv) {
     WorkerSummary sum{};
 
     if (role == "producer") {
-        auto app_res = q.create_appender();
+        auto app_res = (io_mode == "exclusive")
+                           ? q.create_exclusive_appender()
+                           : q.create_appender();
         if (!app_res) return 11;
         auto& app = app_res.value();
 
@@ -113,7 +115,7 @@ int main(int argc, char** argv) {
         uint64_t run_start_ns = monotonic_ns();
         uint64_t steady_start_ns = 0;
 
-        if (io_mode == "batch" && batch_size > 1) {
+        if ((io_mode == "batch" || io_mode == "exclusive") && batch_size > 1) {
 #if CHRONICLEPULSE_ENABLE_BATCH
             std::vector<std::vector<std::byte>> batch_bufs(batch_size, std::vector<std::byte>(len, std::byte{0x5A}));
             std::vector<ByteSpan> batch_spans(batch_size);
@@ -123,18 +125,15 @@ int main(int argc, char** argv) {
             uint64_t i = 0;
             while (i < total) {
                 size_t cur_batch = static_cast<size_t>(std::min<uint64_t>(batch_size, total - i));
-                uint64_t t0 = run_start_ns;
                 if (target_rate > 0) {
-                    t0 = run_start_ns + static_cast<uint64_t>(static_cast<double>(i) * interval_ns);
-                    while (monotonic_ns() < t0) {
+                    uint64_t t0_last = run_start_ns + static_cast<uint64_t>(static_cast<double>(i + cur_batch - 1) * interval_ns);
+                    while (monotonic_ns() < t0_last) {
                     }
-                } else {
-                    t0 = monotonic_ns();
-                }
-                if (i >= warmup_msgs && steady_start_ns == 0) {
-                    steady_start_ns = monotonic_ns();
                 }
                 uint64_t t1 = monotonic_ns();
+                if (i >= warmup_msgs && steady_start_ns == 0) {
+                    steady_start_ns = t1;
+                }
                 for (size_t b = 0; b < cur_batch; ++b) {
                     BenchPayloadHeader hdr{};
                     hdr.t0_ns = (target_rate > 0)
@@ -167,15 +166,14 @@ int main(int argc, char** argv) {
                     t0 = run_start_ns + static_cast<uint64_t>(static_cast<double>(i) * interval_ns);
                     while (monotonic_ns() < t0) {
                     }
-                } else {
-                    t0 = monotonic_ns();
-                }
-                if (i == warmup_msgs) {
-                    steady_start_ns = monotonic_ns();
                 }
                 uint64_t t1 = monotonic_ns();
+                if (target_rate == 0) t0 = t1;
+                if (i == warmup_msgs) {
+                    steady_start_ns = t1;
+                }
                 BenchPayloadHeader hdr{};
-                hdr.t0_ns = (target_rate > 0) ? t0 : t1;
+                hdr.t0_ns = t0;
                 hdr.t1_ns = t1;
                 hdr.producer_id = worker_id;
                 hdr.flags = (i >= warmup_msgs) ? 1U : 0U;
@@ -293,6 +291,58 @@ int main(int argc, char** argv) {
                     }
                 }
                 ++count;
+            } else if (io_mode == "drain") {
+                const size_t rem = static_cast<size_t>(std::min<uint64_t>(64ULL, total_expected - count));
+                auto dr = tailer.drain(
+                    [&](const BorrowedRecord& rec) {
+                        uint64_t recv_ns = monotonic_ns();
+                        if (rec.sequence != expected_seq) ++sum.seq_errors;
+                        expected_seq = rec.sequence + 1;
+                        if (rec.payload.size() >= sizeof(BenchPayloadHeader)) {
+                            BenchPayloadHeader hdr{};
+                            std::memcpy(&hdr, rec.payload.data(), sizeof(hdr));
+                            if ((hdr.flags & 1U) != 0U) {
+                                if (steady_start_ns == 0) steady_start_ns = recv_ns;
+                                if (recv_ns >= hdr.t1_ns) actual_hist.record(recv_ns - hdr.t1_ns);
+                                if (recv_ns >= hdr.t0_ns) sched_hist.record(recv_ns - hdr.t0_ns);
+                                ++sum.ok_count;
+                                sum.total_bytes += rec.payload.size();
+                            }
+                        }
+                        ++count;
+                    },
+                    rem);
+                if (!dr) {
+                    ++sum.err_count;
+                    break;
+                }
+                if (dr.value() == 0) {
+                    if (std::chrono::steady_clock::now() > deadline) break;
+                    if (wait_mode == "yield") {
+                        ::sched_yield();
+                    } else if (wait_mode != "spin") {
+                        auto v = tailer.poll_wait(std::chrono::milliseconds(5));
+                        if (v.ok()) {
+                            uint64_t recv_ns = monotonic_ns();
+                            const auto& view = v.value();
+                            if (view.sequence() != expected_seq) ++sum.seq_errors;
+                            expected_seq = view.sequence() + 1;
+                            if (view.size() >= sizeof(BenchPayloadHeader)) {
+                                BenchPayloadHeader hdr{};
+                                std::memcpy(&hdr, view.payload().data(), sizeof(hdr));
+                                if ((hdr.flags & 1U) != 0U) {
+                                    if (steady_start_ns == 0) steady_start_ns = recv_ns;
+                                    if (recv_ns >= hdr.t1_ns) actual_hist.record(recv_ns - hdr.t1_ns);
+                                    if (recv_ns >= hdr.t0_ns) sched_hist.record(recv_ns - hdr.t0_ns);
+                                    ++sum.ok_count;
+                                    sum.total_bytes += view.size();
+                                }
+                            }
+                            v.value().advance();
+                            ++count;
+                        }
+                    }
+                }
             } else {
                 // Zero-copy borrowed read!
                 auto v = (wait_mode == "spin") ? tailer.poll()

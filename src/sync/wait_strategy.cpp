@@ -1,7 +1,13 @@
 #include "chroniclepulse/wait_strategy.hpp"
 
+#include <algorithm>
 #include <climits>
 #include <linux/futex.h>
+#if defined(__linux__) && defined(__has_include)
+#if __has_include(<linux/membarrier.h>)
+#include <linux/membarrier.h>
+#endif
+#endif
 #include <sched.h>
 #include <sys/syscall.h>
 #include <thread>
@@ -76,6 +82,73 @@ WaitStrategy::WaitStrategy(WaitStrategyConfig config) noexcept : config_(config)
 
 void WaitStrategy::reset() noexcept {
     iter_ = 0;
+    adaptive_futex_us_ = 0;
+    entered_futex_ = false;
+    had_message_ = true;
+}
+
+std::chrono::nanoseconds WaitStrategy::next_futex_timeout(std::chrono::nanoseconds remaining,
+                                                          uint64_t now_ns) noexcept {
+    if (remaining.count() <= 0) {
+        return std::chrono::nanoseconds(0);
+    }
+    if (config_.futex_timeout_us > 0U) {
+        const auto cap = std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::microseconds(config_.futex_timeout_us));
+        return std::min(remaining, cap);
+    }
+    if (config_.type != WaitStrategyType::Hybrid ||
+        config_.futex_keepwarm_window_ms == 0U ||
+        config_.futex_keepwarm_interval_us == 0U) {
+        return remaining;
+    }
+
+    if (!entered_futex_) {
+        entered_futex_ = true;
+        adaptive_futex_us_ = config_.futex_keepwarm_interval_us;
+        if (last_activity_ns_ == 0ULL) {
+            last_activity_ns_ = now_ns;
+        }
+    }
+
+    const uint64_t idle_ms =
+        (now_ns > last_activity_ns_) ? ((now_ns - last_activity_ns_) / 1'000'000ULL) : 0ULL;
+    if (idle_ms < static_cast<uint64_t>(config_.futex_keepwarm_window_ms)) {
+        // Keep core in shallow C1E during bursty activity (<600us C6 residency on Alder Lake+).
+        adaptive_futex_us_ = config_.futex_keepwarm_interval_us;
+        const auto cap = std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::microseconds(adaptive_futex_us_));
+        return std::min(remaining, cap);
+    }
+
+    if (adaptive_futex_us_ == 0U) {
+        // Already decayed past keep-warm window: full unbounded deep sleep (0 wakeups/sec).
+        return remaining;
+    }
+
+    const uint32_t cur_us = adaptive_futex_us_;
+    adaptive_futex_us_ = (cur_us >= 16'000U) ? 0U : (cur_us * 2U);
+    const auto cap = std::chrono::duration_cast<std::chrono::nanoseconds>(
+        std::chrono::microseconds(cur_us));
+    return std::min(remaining, cap);
+}
+
+void WaitStrategy::membarrier_global_expedited_if_active(
+    const uint32_t* exclusive_membarrier_flag) noexcept {
+#if defined(__linux__) && defined(SYS_membarrier) && !defined(__SANITIZE_THREAD__)
+    if (exclusive_membarrier_flag != nullptr &&
+        std::atomic_ref<uint32_t>(*const_cast<uint32_t*>(exclusive_membarrier_flag))
+            .load(std::memory_order_acquire) != 0U) {
+#if defined(MEMBARRIER_CMD_GLOBAL_EXPEDITED)
+        constexpr int kCmd = MEMBARRIER_CMD_GLOBAL_EXPEDITED;
+#else
+        constexpr int kCmd = 2;
+#endif
+        (void)::syscall(SYS_membarrier, kCmd, 0U, 0);
+    }
+#else
+    (void)exclusive_membarrier_flag;
+#endif
 }
 
 bool WaitStrategy::step_nonblocking(const uint64_t* monitored_state_word,

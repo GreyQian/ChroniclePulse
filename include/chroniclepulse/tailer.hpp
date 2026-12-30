@@ -31,6 +31,12 @@ class QueueImpl;
 class Segment;
 struct SegmentPin;
 struct TailerState;
+
+struct DrainBatchItem {
+    Sequence sequence = 0;
+    const std::byte* data = nullptr;
+    size_t size = 0;
+};
 }  // namespace detail
 
 class ReadView {
@@ -40,7 +46,11 @@ public:
     ReadView& operator=(ReadView&& other) noexcept;
     ReadView(const ReadView&) = delete;
     ReadView& operator=(const ReadView&) = delete;
-    ~ReadView();
+    ~ReadView() noexcept {
+        if (segment_pin_ != nullptr || tailer_state_ != nullptr) [[likely]] {
+            destroy_slow();
+        }
+    }
 
     [[nodiscard]] bool valid() const noexcept { return valid_; }
     [[nodiscard]] explicit operator bool() const noexcept { return valid_; }
@@ -58,6 +68,9 @@ public:
 
 private:
     friend class Tailer;
+    friend class Result<ReadView>;
+
+    void destroy_slow() noexcept;
 
     ReadView(detail::SegmentPin* pin,
              detail::TailerState* st,
@@ -101,24 +114,35 @@ public:
 
     // High-throughput zero-copy batch drain: invokes `fn(const BorrowedRecord&)` for up to
     // `max_records` contiguous committed records, amortizing pin/validation/cursor/metrics across
-    // the burst. Callback may return `void` (continue) or `bool` (`false` stops early after
-    // advancing past the current record). Returns count drained (0 when caught up) or error Status.
+    // the burst via a mini-batch trampoline (1 indirect call per up to 16 verified records).
+    // Callback may return `void` (continue) or `bool` (`false` stops early after advancing past
+    // the current record). Returns count drained (0 when caught up) or error Status.
     template <typename Fn>
     [[nodiscard]] Result<size_t> drain(Fn&& fn, size_t max_records = 64) {
         using FnRef = std::remove_reference_t<Fn>;
         auto* fn_ptr = std::addressof(fn);
-        auto trampoline = [](void* ctx, Sequence seq, SegmentId seg_id,
-                             const std::byte* data, size_t len) -> bool {
+        auto batch_trampoline = [](void* ctx, SegmentId seg_id,
+                                   const detail::DrainBatchItem* items,
+                                   size_t count,
+                                   size_t* out_consumed) -> bool {
             auto& f = *static_cast<FnRef*>(ctx);
-            const BorrowedRecord rec{seq, seg_id, ConstByteSpan(data, len)};
-            if constexpr (std::is_same_v<std::invoke_result_t<FnRef&, const BorrowedRecord&>, bool>) {
-                return f(rec);
-            } else {
-                f(rec);
-                return true;
+            for (size_t i = 0; i < count; ++i) {
+                const BorrowedRecord rec{items[i].sequence, seg_id,
+                                         ConstByteSpan(items[i].data, items[i].size)};
+                if constexpr (std::is_same_v<std::invoke_result_t<FnRef&, const BorrowedRecord&>, bool>) {
+                    const bool keep_going = f(rec);
+                    *out_consumed = i + 1;
+                    if (!keep_going) {
+                        return false;
+                    }
+                } else {
+                    f(rec);
+                    *out_consumed = i + 1;
+                }
             }
+            return true;
         };
-        return drain_impl(trampoline,
+        return drain_impl(batch_trampoline,
                           static_cast<void*>(const_cast<std::remove_const_t<FnRef>*>(fn_ptr)),
                           max_records);
     }
@@ -148,7 +172,7 @@ private:
     Tailer(std::shared_ptr<detail::QueueImpl> queue, detail::TailerState* state) noexcept;
 
     [[nodiscard]] Result<size_t> drain_impl(
-        bool (*cb)(void*, Sequence, SegmentId, const std::byte*, size_t),
+        bool (*batch_cb)(void*, SegmentId, const detail::DrainBatchItem*, size_t, size_t*),
         void* ctx,
         size_t max_records);
 

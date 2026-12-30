@@ -213,26 +213,15 @@ Result<ControlBlockHandle> ControlBlockHandle::attach_existing(
     return handle;
 }
 
-ErrorCode ControlBlockHandle::lock_write_fast(bool& out_owner_dead, int& out_sys_errno) noexcept {
-    out_owner_dead = false;
-    out_sys_errno = 0;
-    ControlBlock* cb = mutable_block();
-    if (cb == nullptr) [[unlikely]] {
-        return ErrorCode::PermissionDenied;
-    }
-
-    int rc = EBUSY;
+ErrorCode ControlBlockHandle::lock_write_contended_slow(ControlBlock* cb,
+                                                        int first_rc,
+                                                        bool& out_owner_dead,
+                                                        int& out_sys_errno) noexcept {
+    int rc = first_rc;
 #if defined(__GLIBC__) && defined(__linux__) && !defined(__SANITIZE_THREAD__)
-    // Direct read-only observation of glibc's futex lock word:
-    // - Zero extra write / XCHG on unlock (eliminates premature thundering herd!)
-    // - Immediately breaks spin on FUTEX_OWNER_DIED (0x40000000) for instant EOWNERDEAD recovery!
     constexpr int kFutexOwnerDied = 0x40000000;
     auto lock_word = std::atomic_ref<int>(cb->write_mutex.__data.__lock);
-    const int v0 = lock_word.load(std::memory_order_relaxed);
-    if (v0 == 0 || (v0 & kFutexOwnerDied) != 0) [[likely]] {
-        rc = ::pthread_mutex_trylock(&cb->write_mutex);
-    }
-    if (rc == EBUSY) [[unlikely]] {
+    if (rc == EBUSY) {
         int total_pauses = 0;
         int backoff = 1;
         while (total_pauses < 256) {
@@ -242,8 +231,8 @@ ErrorCode ControlBlockHandle::lock_write_fast(bool& out_owner_dead, int& out_sys
                 if (rc != EBUSY) {
                     break;
                 }
-                // Contended trylock collision: randomized exponential backoff reduces RFO storms.
-                const int steps = 1 + static_cast<int>(next_backoff_rand() % static_cast<uint32_t>(backoff));
+                const int steps =
+                    1 + static_cast<int>(next_backoff_rand() % static_cast<uint32_t>(backoff));
                 for (int k = 0; k < steps && total_pauses < 256; ++k, ++total_pauses) {
                     lock_spin_pause();
                 }
@@ -267,9 +256,6 @@ ErrorCode ControlBlockHandle::lock_write_fast(bool& out_owner_dead, int& out_sys
     }
 #else
     auto busy_ref = std::atomic_ref<uint32_t>(cb->lock_busy);
-    if (busy_ref.load(std::memory_order_relaxed) == 0U) {
-        rc = ::pthread_mutex_trylock(&cb->write_mutex);
-    }
     if (rc == EBUSY) {
         int total_pauses = 0;
         int backoff = 1;
@@ -279,7 +265,8 @@ ErrorCode ControlBlockHandle::lock_write_fast(bool& out_owner_dead, int& out_sys
                 if (rc != EBUSY) {
                     break;
                 }
-                const int steps = 1 + static_cast<int>(next_backoff_rand() % static_cast<uint32_t>(backoff));
+                const int steps =
+                    1 + static_cast<int>(next_backoff_rand() % static_cast<uint32_t>(backoff));
                 for (int k = 0; k < steps && total_pauses < 256; ++k, ++total_pauses) {
                     lock_spin_pause();
                 }
@@ -311,60 +298,20 @@ ErrorCode ControlBlockHandle::lock_write_fast(bool& out_owner_dead, int& out_sys
     return ErrorCode::IoError;
 }
 
-ErrorCode ControlBlockHandle::try_lock_write_fast(bool& out_acquired,
+ErrorCode ControlBlockHandle::handle_trylock_slow(ControlBlock* cb,
+                                                  int rc,
+                                                  bool& out_acquired,
                                                   bool& out_owner_dead,
                                                   int& out_sys_errno) noexcept {
-    out_acquired = false;
-    out_owner_dead = false;
-    out_sys_errno = 0;
-    ControlBlock* cb = mutable_block();
-    if (cb == nullptr) [[unlikely]] {
-        return ErrorCode::PermissionDenied;
-    }
-
-#if defined(__GLIBC__) && defined(__linux__) && !defined(__SANITIZE_THREAD__)
-    constexpr int kFutexOwnerDied = 0x40000000;
-    const int v = std::atomic_ref<int>(cb->write_mutex.__data.__lock)
-                      .load(std::memory_order_relaxed);
-    if (v != 0 && (v & kFutexOwnerDied) == 0) {
-        return ErrorCode::Ok;
-    }
-    const int rc = ::pthread_mutex_trylock(&cb->write_mutex);
-    if (rc == EBUSY) {
-        return ErrorCode::Ok;
-    }
-    if (rc == 0) [[likely]] {
-        out_acquired = true;
-        return ErrorCode::Ok;
-    }
     if (rc == EOWNERDEAD) {
         out_owner_dead = true;
-        cb->last_owner_pid = cached_pid();
-        out_acquired = true;
-        return ErrorCode::Ok;
-    }
-#else
-    auto busy_ref = std::atomic_ref<uint32_t>(cb->lock_busy);
-    if (busy_ref.load(std::memory_order_relaxed) != 0U) {
-        return ErrorCode::Ok;
-    }
-    const int rc = ::pthread_mutex_trylock(&cb->write_mutex);
-    if (rc == EBUSY) {
-        return ErrorCode::Ok;
-    }
-    if (rc == 0) [[likely]] {
-        busy_ref.store(1U, std::memory_order_relaxed);
-        out_acquired = true;
-        return ErrorCode::Ok;
-    }
-    if (rc == EOWNERDEAD) {
-        out_owner_dead = true;
-        busy_ref.store(1U, std::memory_order_relaxed);
-        cb->last_owner_pid = cached_pid();
-        out_acquired = true;
-        return ErrorCode::Ok;
-    }
+#if !(defined(__GLIBC__) && defined(__linux__) && !defined(__SANITIZE_THREAD__))
+        std::atomic_ref<uint32_t>(cb->lock_busy).store(1U, std::memory_order_relaxed);
 #endif
+        cb->last_owner_pid = cached_pid();
+        out_acquired = true;
+        return ErrorCode::Ok;
+    }
     out_sys_errno = rc;
     if (rc == ENOTRECOVERABLE) {
         return ErrorCode::LockUnrecoverable;

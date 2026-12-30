@@ -48,8 +48,11 @@ public:
 
 private:
     void worker_loop(size_t worker_id);
-    void unpin_from_single_hot_core() noexcept;
-    [[nodiscard]] Result<PreheatedCandidate> prepare_candidate(SegmentId target_seg_id);
+    void pin_worker_core(size_t worker_id) noexcept;
+    void spawn_workers_locked(uint32_t desired_lanes) noexcept;
+    [[nodiscard]] bool help_coop_prefault_locked(std::unique_lock<std::mutex>& lk) noexcept;
+    [[nodiscard]] Result<PreheatedCandidate> prepare_candidate(SegmentId target_seg_id,
+                                                               bool cooperative_prefault);
 
     std::filesystem::path segments_dir_;
     std::filesystem::path indexes_dir_;
@@ -59,7 +62,8 @@ private:
     PreheaterConfig config_{};
     const ControlBlockHandle* control_ = nullptr;
 
-    static constexpr size_t kMaxWorkers = 4;
+    // 4 efficiency lanes + up to 2 opportunistic idle upper P-core overflow lanes (>4 GiB/s streams).
+    static constexpr size_t kMaxWorkers = 6;
 
     std::atomic<bool> running_{false};
     std::atomic<uint32_t> target_lanes_{1U};
@@ -71,6 +75,22 @@ private:
     uint64_t wake_epoch_ = 0;
     size_t in_flight_ = 0;
     std::deque<PreheatedCandidate> ready_queue_;
+
+    // Predictive velocity estimator state (protected by mu_).
+    SegmentId last_sample_seg_ = kInvalidSegmentId;
+    uint64_t last_sample_off_ = 0;
+    uint64_t last_sample_ns_ = 0;
+    double ewma_bytes_per_ms_ = 0.0;
+
+    // Cooperative parallel MADV_POPULATE_WRITE state for urgent first-segment preheat (protected by mu_).
+    struct CoopPrefault {
+        bool active = false;
+        uint8_t* ptr = nullptr;
+        uint64_t total_size = 0;
+        uint64_t chunk_size = 0;
+        uint64_t next_offset = 0;
+        size_t active_helpers = 0;
+    } coop_{};
 };
 
 #else

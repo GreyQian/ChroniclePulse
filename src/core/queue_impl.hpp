@@ -67,15 +67,15 @@ struct BiasedRefBase {
     explicit BiasedRefBase(uint64_t initial_owner_token = 0) noexcept
         : owner_thread_token(initial_owner_token) {}
 
-    void acquire_borrowed_from_owner() noexcept {
-        const uint64_t tok = current_thread_token();
+    [[gnu::noinline, gnu::cold]] void acquire_borrowed_slow(uint64_t tok) noexcept {
         uint64_t owner = owner_thread_token.load(std::memory_order_relaxed);
-        if (owner == 0 && !owner_detached.load(std::memory_order_relaxed)) [[unlikely]] {
+        const bool detached = owner_detached.load(std::memory_order_relaxed);
+        if (owner == 0 && !detached) {
             owner_thread_token.store(tok, std::memory_order_relaxed);
             owner = tok;
         }
-        if (tok == owner && !owner_detached.load(std::memory_order_relaxed)) [[likely]] {
-            if (local_credit == 0) [[unlikely]] {
+        if (tok == owner && !detached) {
+            if (local_credit == 0) {
                 shared_refs.fetch_add(kRefBias, std::memory_order_relaxed);
                 local_credit += kRefBias;
             }
@@ -85,16 +85,37 @@ struct BiasedRefBase {
         shared_refs.fetch_add(1, std::memory_order_relaxed);
     }
 
-    void release_borrowed() noexcept {
-        const uint64_t tok = current_thread_token();
+    [[gnu::noinline, gnu::cold]] void release_borrowed_slow() noexcept {
+        if (shared_refs.fetch_sub(1, std::memory_order_acq_rel) == 1ULL) {
+            delete static_cast<Derived*>(this);
+        }
+    }
+
+    inline void acquire_borrowed_with_token(uint64_t tok) noexcept {
+        if (tok == owner_thread_token.load(std::memory_order_relaxed) &&
+            !owner_detached.load(std::memory_order_relaxed) &&
+            local_credit != 0) [[likely]] {
+            --local_credit;
+            return;
+        }
+        acquire_borrowed_slow(tok);
+    }
+
+    inline void release_borrowed_with_token(uint64_t tok) noexcept {
         if (tok == owner_thread_token.load(std::memory_order_relaxed) &&
             !owner_detached.load(std::memory_order_relaxed)) [[likely]] {
             ++local_credit;
             return;
         }
-        if (shared_refs.fetch_sub(1, std::memory_order_acq_rel) == 1ULL) {
-            delete static_cast<Derived*>(this);
-        }
+        release_borrowed_slow();
+    }
+
+    void acquire_borrowed_from_owner() noexcept {
+        acquire_borrowed_with_token(current_thread_token());
+    }
+
+    void release_borrowed() noexcept {
+        release_borrowed_with_token(current_thread_token());
     }
 
     // Flush thread-local credit before moving an already-bound owner handle across threads.
@@ -134,12 +155,12 @@ struct SegmentPin : BiasedRefBase<SegmentPin> {
         : BiasedRefBase<SegmentPin>(owner_tok), segment(std::move(seg)) {}
 };
 
-// Per-Appender publication slot for linearizable in-process Flat Combining
-// (supports both single append(), append_batch(), and FsyncEveryRecord Group Commit).
+// Per-Appender publication slot for Lock-Owned Zero-CAS in-process Flat Combining
+// (supports single append(), append_batch(), and FsyncEveryRecord Group Commit).
 enum class FcSlotState : uint32_t {
     Idle = 0,
     Pending = 1,
-    Claimed = 2,
+    // Value 2 (legacy Claimed) removed in P05 Lock-Owned Zero-CAS protocol.
     Done = 3,
     Fallback = 4,
     PendingBatch = 5,
@@ -147,33 +168,37 @@ enum class FcSlotState : uint32_t {
 };
 
 struct alignas(kCacheLineSize) FcSlot {
-    // Line 0 (64 B): hot single-append & completion result
+    // Line 0 (64 B): Peer -> Combiner request metadata + state.
+    // Combiner NEVER writes CL0 until final Done/Fallback/SyncError release store!
     std::atomic<bool> claimed{false};
     std::atomic<uint32_t> state{static_cast<uint32_t>(FcSlotState::Idle)};
     const std::byte* payload_data = nullptr;
     size_t payload_len = 0;
     uint32_t precomputed_crc = 0;
-    int32_t sync_errno = 0;
-    Sequence result_seq = kInvalidSequence;
-    SegmentId result_seg_id = 0;
-    uint64_t result_offset = 0;
-    // Line 1 (64 B): batch combining descriptors (touched only on PendingBatch)
-    alignas(kCacheLineSize) const ByteSpan* batch_payloads = nullptr;
+    const ByteSpan* batch_payloads = nullptr;
     const uint32_t* batch_crcs = nullptr;
     size_t batch_count = 0;
     uint64_t batch_total_disk_bytes = 0;
+
+    // Line 1 (64 B): Combiner -> Peer result metadata (isolated from CL0 to eliminate RFO bounce!).
+    alignas(kCacheLineSize) Sequence result_seq = kInvalidSequence;
+    SegmentId result_seg_id = 0;
+    uint64_t result_offset = 0;
     size_t result_count = 0;
+    int32_t sync_errno = 0;
 };
 
 struct AppenderState {
     static constexpr size_t kNoFcSlot = static_cast<size_t>(-1);
 
     QueueImpl* metrics_owner = nullptr;
+    ControlBlock* cached_cb = nullptr;
     size_t metrics_stripe = 0;
     size_t fc_slot = kNoFcSlot;
     bool has_active_reservation = false;
     bool is_exclusive = false;
     bool excl_tail_loaded = false;
+    bool use_excl_membarrier = false;
     std::optional<Sequence> last_appended;
     std::shared_ptr<Segment> cached_segment;
     std::shared_ptr<SparseIndex> cached_index;
@@ -190,15 +215,16 @@ struct AppenderState {
     ~AppenderState();
 };
 
-// Cache-packed TailerState: all hot poll()/drain() fields sit on a single 64 B cache line,
-// while cold named-subscription / checkpoint metadata is relegated to the tail.
+// Cache-packed TailerState: all 10 hot poll()/drain() fields fit in ONE 64 B cache line (62 B)!
 struct TailerState : BiasedRefBase<TailerState> {
     alignas(kCacheLineSize) SegmentId current_segment_id = 0;
     uint64_t current_offset = kSegmentHeaderSize;
     Sequence next_sequence = 0;
     SegmentPin* cached_pin = nullptr;
-    size_t metrics_stripe = 0;
+    const uint8_t* cached_seg_base = nullptr;
+    uint64_t cached_seg_cap = 0;
     QueueImpl* metrics_owner = nullptr;
+    uint32_t metrics_stripe = 0;
     std::atomic<bool> has_active_view{false};
     bool is_named = false;
 
@@ -222,7 +248,12 @@ struct TailerState : BiasedRefBase<TailerState> {
         }
         cached_segment = std::move(new_seg);
         if (cached_segment) {
+            cached_seg_base = cached_segment->data();
+            cached_seg_cap = cached_segment->segment_capacity();
             cached_pin = new SegmentPin(cached_segment, current_thread_token());
+        } else {
+            cached_seg_base = nullptr;
+            cached_seg_cap = 0;
         }
     }
 };
@@ -309,8 +340,59 @@ public:
     // Writer registration (cross-process LOCK_SH vs LOCK_EX writer.lock + exclusive crash recovery)
     [[nodiscard]] Status register_appender(bool exclusive);
     void unregister_appender(bool exclusive) noexcept;
+    [[nodiscard]] bool exclusive_membarrier_enabled() const noexcept {
+        return exclusive_membarrier_enabled_.load(std::memory_order_acquire);
+    }
 
-    // Fast register-returned write lock acquisition (zero Status/std::string on uncontended/ok path).
+    // Cold EOWNERDEAD handler (out-of-line so hot lock acquisition has zero stack canary!)
+    [[gnu::noinline, gnu::cold]] ErrorCode handle_owner_dead_fast(int& out_sys_errno) noexcept;
+
+    // Inlined fast register-returned write lock acquisition using cached ControlBlock*
+    // (zero cross-TU call, zero redundant is_read_only/mutable_block/double is_corrupted checks).
+    [[nodiscard]] inline ErrorCode acquire_write_lock_fast_cb(ControlBlock* cb,
+                                                              int& out_sys_errno) noexcept {
+        bool owner_dead = false;
+        const ErrorCode ec = ControlBlockHandle::lock_write_inline(cb, owner_dead, out_sys_errno);
+        if (ec != ErrorCode::Ok) [[unlikely]] {
+            return ec;
+        }
+        if (owner_dead) [[unlikely]] {
+            const ErrorCode rec_ec = handle_owner_dead_fast(out_sys_errno);
+            if (rec_ec != ErrorCode::Ok) {
+                return rec_ec;
+            }
+        }
+        if (ControlBlockHandle::is_corrupted_ptr(cb)) [[unlikely]] {
+            ControlBlockHandle::unlock_write_ptr(cb);
+            return ErrorCode::CorruptedData;
+        }
+        return ErrorCode::Ok;
+    }
+
+    [[nodiscard]] inline ErrorCode try_acquire_write_lock_fast_cb(ControlBlock* cb,
+                                                                  bool& out_acquired,
+                                                                  int& out_sys_errno) noexcept {
+        bool owner_dead = false;
+        const ErrorCode ec =
+            ControlBlockHandle::try_lock_write_inline(cb, out_acquired, owner_dead, out_sys_errno);
+        if (ec != ErrorCode::Ok || !out_acquired) {
+            return ec;
+        }
+        if (owner_dead) [[unlikely]] {
+            const ErrorCode rec_ec = handle_owner_dead_fast(out_sys_errno);
+            if (rec_ec != ErrorCode::Ok) {
+                out_acquired = false;
+                return rec_ec;
+            }
+        }
+        if (ControlBlockHandle::is_corrupted_ptr(cb)) [[unlikely]] {
+            ControlBlockHandle::unlock_write_ptr(cb);
+            out_acquired = false;
+            return ErrorCode::CorruptedData;
+        }
+        return ErrorCode::Ok;
+    }
+
     [[nodiscard]] ErrorCode acquire_write_lock_fast(int& out_sys_errno) noexcept;
     [[nodiscard]] ErrorCode try_acquire_write_lock_fast(bool& out_acquired,
                                                         int& out_sys_errno) noexcept;
@@ -320,13 +402,16 @@ public:
     [[nodiscard]] Status acquire_write_lock_and_recover();
     [[nodiscard]] Status try_acquire_write_lock_and_recover(bool& out_acquired);
     inline void release_write_lock() noexcept { control_.unlock_write(); }
+    static inline void release_write_lock_cb(ControlBlock* cb) noexcept {
+        ControlBlockHandle::unlock_write_ptr(cb);
+    }
 
     // Level-1 In-Process Flat Combining registration & slot accessors
     static constexpr size_t kMaxFcSlots = 16;
     [[nodiscard]] size_t acquire_fc_slot() noexcept;
     void release_fc_slot(size_t slot_idx) noexcept;
     [[nodiscard]] uint32_t active_appenders() const noexcept {
-        return active_appenders_.load(std::memory_order_relaxed);
+        return active_appenders_.load(std::memory_order_acquire);
     }
     [[nodiscard]] uint32_t fc_slot_bound() const noexcept {
         return fc_slot_bound_.load(std::memory_order_acquire);
@@ -359,10 +444,10 @@ public:
     }
 
     // Zero-refcount fast tail load while holding write_mutex (returns true if cached_seg matched!).
-    [[nodiscard]] inline bool current_tail_fast_locked(
+    [[nodiscard]] static inline bool current_tail_fast_locked_cb(
+        const ControlBlock* cb,
         const std::shared_ptr<Segment>& appender_cached_seg,
         TailCursor& out) noexcept {
-        const ControlBlock* cb = control_.block();
         const SegmentId seg_id = cb->active_segment_id;
         Segment* seg = appender_cached_seg.get();
         if (seg != nullptr && seg->segment_id() == seg_id && seg->writable()) [[likely]] {
@@ -375,6 +460,12 @@ public:
             return true;
         }
         return false;
+    }
+
+    [[nodiscard]] inline bool current_tail_fast_locked(
+        const std::shared_ptr<Segment>& appender_cached_seg,
+        TailCursor& out) noexcept {
+        return current_tail_fast_locked_cb(control_.block(), appender_cached_seg, out);
     }
 
     // Slow-path segment switch / roll helpers (update appender_cached_seg in place, zero hot copies!)
@@ -434,6 +525,7 @@ private:
     FlockGuard writer_lock_;
     size_t normal_writer_refs_ = 0;
     bool exclusive_writer_held_ = false;
+    std::atomic<bool> exclusive_membarrier_enabled_{false};
     std::atomic<size_t> ipc_fc_slot_{AppenderState::kNoFcSlot};
     std::atomic<bool> ipc_fc_slot_activated_{false};
     alignas(kCacheLineSize) std::atomic<bool> local_ipc_slot_busy_{false};

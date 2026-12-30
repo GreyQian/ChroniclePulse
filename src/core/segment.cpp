@@ -361,7 +361,10 @@ Result<uint64_t> Segment::finish_in_place_commit(uint64_t offset,
 
     const bool use_crc = (checksum_mode == ChecksumMode::Crc32c);
     const uint8_t flags = use_crc ? kRecordFlagHasCrc32c : 0U;
-    const uint32_t payload_crc = use_crc ? crc32c_inline(dst, payload_len) : 0U;
+    const uint32_t payload_crc =
+        use_crc ? ((payload_len <= 64) ? crc32c_inline(dst, payload_len)
+                                       : crc32c_hot_l1(dst, payload_len))
+                : 0U;
     const uint64_t committed_word = make_state_word(RecordState::Committed, flags, payload_len);
 
     // Clear next slot sentinel before touching/releasing current RecordHeader (X01-b).

@@ -114,6 +114,14 @@ struct MetricsCounters {
         }
     }
 
+    void add_append_calls(size_t stripe, uint64_t count) noexcept {
+        if (stripe < kWriterStripes) [[likely]] {
+            add_single_writer(writer_stripes[stripe].append_calls, count);
+        } else {
+            writer_overflow.append_calls.fetch_add(count, std::memory_order_relaxed);
+        }
+    }
+
     void inc_append_success(size_t stripe, uint64_t bytes) noexcept {
         if (stripe < kWriterStripes) [[likely]] {
             auto& ws = writer_stripes[stripe];
@@ -240,6 +248,7 @@ struct MetricsCounters {
     [[nodiscard]] size_t acquire_reader_stripe() noexcept { return 0; }
     void release_reader_stripe(size_t) noexcept {}
     void inc_append_calls(size_t) noexcept {}
+    void add_append_calls(size_t, uint64_t) noexcept {}
     void inc_append_success(size_t, uint64_t) noexcept {}
     void inc_append_batch_success(size_t, uint64_t, uint64_t) noexcept {}
     void inc_append_errors(size_t) noexcept {}

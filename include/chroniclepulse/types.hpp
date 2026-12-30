@@ -108,6 +108,12 @@ public:
     Result(T&& value) noexcept(std::is_nothrow_move_constructible_v<T>) : has_value_(true) {
         new (&storage_.value) T(std::move(value));
     }
+    template <typename... Args>
+    explicit Result(std::in_place_t,
+                    Args&&... args) noexcept(std::is_nothrow_constructible_v<T, Args...>)
+        : has_value_(true) {
+        new (&storage_.value) T(std::forward<Args>(args)...);
+    }
     Result(Status status) : has_value_(false) {
         new (&storage_.status) Status(std::move(status));
     }
